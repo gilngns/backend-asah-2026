@@ -5,6 +5,7 @@ import { config } from "./config.js";
 import { errorHandler, notFoundHandler } from "./shared/middleware/error.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { framesRouter } from "./modules/frames/frames.routes.js";
+import { healthRouter } from "./modules/health/health.routes.js";
 import { lensesRouter } from "./modules/lenses/lenses.routes.js";
 
 export function createApp() {
@@ -15,6 +16,7 @@ export function createApp() {
   app.use(cors({ origin: config.corsOrigins, allowedHeaders: ["Content-Type", "Authorization"] }));
   app.use(express.json({ limit: "100kb" }));
 
+  app.use("/api/health", healthRouter);
   app.use("/api/auth", authRouter);
   app.use("/api/frames", framesRouter);
   app.use("/api/lenses", lensesRouter);
