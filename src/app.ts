@@ -8,6 +8,7 @@ import { faceMatchRouter } from "./modules/face-match/face-match.routes.js";
 import { framesRouter } from "./modules/frames/frames.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { lensesRouter } from "./modules/lenses/lenses.routes.js";
+import { ordersRouter } from "./modules/orders/orders.routes.js";
 import { prescriptionsRouter } from "./modules/prescriptions/prescriptions.routes.js";
 
 export function createApp() {
@@ -22,6 +23,7 @@ export function createApp() {
   app.use("/api/auth", authRouter);
   app.use("/api/frames", framesRouter);
   app.use("/api/lenses", lensesRouter);
+  app.use("/api/orders", ordersRouter);
   app.use("/api/face-match", faceMatchRouter);
   app.use("/api/prescriptions", prescriptionsRouter);
 
