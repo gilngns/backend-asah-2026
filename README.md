@@ -107,6 +107,20 @@ Di frontend, buat `.env.local` berisi `NEXT_PUBLIC_API_URL=http://localhost:4000
 
 Tes: `npm test` (butuh database yang sudah dimigrasi + di-seed; layanan AI diganti server tiruan).
 
+## Mencoba dengan Postman
+
+1. Di Postman: Import, lalu pilih `postman/optik-backend.postman_collection.json`.
+2. Pastikan backend jalan (`docker compose up -d`).
+3. Klik Send dari atas ke bawah, atau klik kanan koleksi lalu Run collection.
+
+Tidak perlu mengatur apa pun: email akun dibuat acak, lalu token login, ID frame, dan ID pesanan tersimpan otomatis di variabel koleksi dan dipakai request berikutnya. Setiap request juga punya tes status, jadi hasil Run collection langsung terlihat hijau atau merah.
+
+Pengecualian:
+
+- **Face Match dan OCR resep:** pilih file foto di tab Body (field `image`). Endpoint ini juga butuh layanan AI di port 8000, tanpa itu hasilnya 503.
+- **Folder Admin:** isi variabel koleksi `adminEmail` dan `adminPassword` sesuai `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` yang dipakai saat seed.
+- **Backend di alamat lain** (misalnya server): ganti variabel `baseUrl`.
+
 ## Kontrak API
 
 Semua error berbentuk sama dengan layanan AI:
