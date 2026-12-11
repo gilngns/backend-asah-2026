@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { config } from "./config.js";
 import { errorHandler, notFoundHandler } from "./shared/middleware/error.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
 
 export function createApp() {
   const app = express();
@@ -12,6 +13,7 @@ export function createApp() {
   app.use(cors({ origin: config.corsOrigins, allowedHeaders: ["Content-Type", "Authorization"] }));
   app.use(express.json({ limit: "100kb" }));
 
+  app.use("/api/auth", authRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
