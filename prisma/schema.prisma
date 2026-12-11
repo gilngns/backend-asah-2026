@@ -131,6 +131,7 @@ model Order {
   lensPrice    Int
   shippingCost Int
   total        Int
+  paidAt       DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

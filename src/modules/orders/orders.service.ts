@@ -8,7 +8,7 @@ import { pdErrors, prescriptionErrors } from "../prescriptions/prescriptions.sch
 import type { CreateOrderBody, ORDER_STATUSES } from "./orders.schema.js";
 
 const include = { frame: true, lens: true } as const;
-const CANCELLABLE = ["PENDING_PAYMENT", "PRESCRIPTION_REVIEW"];
+const CANCELLABLE: Order["status"][] = ["PENDING_PAYMENT", "PRESCRIPTION_REVIEW"];
 
 type FullOrder = Order & { frame: Frame | null; lens: Lens };
 
@@ -48,8 +48,15 @@ export function serializeOrder(o: FullOrder) {
     },
     notes: o.notes,
     price: { frame: o.framePrice, lens: o.lensPrice, shipping: o.shippingCost, total: o.total },
+    paidAt: o.paidAt,
   };
 }
+
+function needsReview(o: Pick<Order, "prescriptionSource" | "prescriptionWarnings">) {
+  return o.prescriptionSource === "OCR" && o.prescriptionWarnings.some((w) => w !== "pd_missing");
+}
+
+const OUT_OF_STOCK = () => new AppError(409, "out_of_stock", "Maaf, stok frame ini sedang habis.");
 
 function validateOrder(body: CreateOrderBody) {
   const errors = prescriptionErrors(body.prescription);
@@ -74,22 +81,17 @@ export async function createOrder(userId: string, body: CreateOrderBody) {
     if (body.type === "FRAME_LENS") {
       frame = await tx.frame.findFirst({ where: { id: body.frameId, isActive: true } });
       if (!frame) throw badRequest("Frame tidak ditemukan.");
-      const updated = await tx.frame.updateMany({
-        where: { id: frame.id, stock: { gt: 0 } },
-        data: { stock: { decrement: 1 } },
-      });
-      if (updated.count === 0) throw new AppError(409, "out_of_stock", "Maaf, stok frame ini sedang habis.");
+      if (frame.stock <= 0) throw OUT_OF_STOCK();
     }
     const framePrice = frame?.price ?? 0;
     const width = body.frameWidth ?? (frame ? Number(frame.size.split("-")[0]) || null : null);
-    const needsReview = body.prescriptionSource === "OCR" && body.prescriptionWarnings.some((w) => w !== "pd_missing");
 
     return tx.order.create({
       data: {
         code: orderCode(),
         userId,
         type: body.type,
-        status: needsReview ? "PRESCRIPTION_REVIEW" : "PENDING_PAYMENT",
+        status: "PENDING_PAYMENT",
         frameId: frame?.id ?? null,
         lensId: lens.id,
         prescription: body.prescription,
@@ -143,8 +145,52 @@ export async function cancelOrder(idOrCode: string, user: AuthUser) {
     throw new AppError(409, "cannot_cancel", "Pesanan yang sudah diproses tidak bisa dibatalkan.");
   }
   const updated = await prisma.$transaction(async (tx) => {
-    if (order.frameId) await tx.frame.update({ where: { id: order.frameId }, data: { stock: { increment: 1 } } });
-    return tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" }, include });
+    const changed = await tx.order.updateMany({
+      where: { id: order.id, status: { in: CANCELLABLE } },
+      data: { status: "CANCELLED" },
+    });
+    if (changed.count === 0) throw new AppError(409, "cannot_cancel", "Pesanan yang sudah diproses tidak bisa dibatalkan.");
+    if (order.frameId && order.paidAt) {
+      await tx.frame.update({ where: { id: order.frameId }, data: { stock: { increment: 1 } } });
+    }
+    return tx.order.findUniqueOrThrow({ where: { id: order.id }, include });
+  });
+  return serializeOrder(updated);
+}
+
+export async function getPayment(idOrCode: string, user: AuthUser) {
+  const order = await findAccessibleOrder(idOrCode, user);
+  return {
+    orderId: order.id,
+    code: order.code,
+    method: "QRIS",
+    simulated: true,
+    amount: order.total,
+    status: order.paidAt ? "PAID" : order.status === "CANCELLED" ? "CANCELLED" : "UNPAID",
+    qrString: `OPTIK-QRIS-SIMULASI|${order.code}|${order.total}`,
+    paidAt: order.paidAt,
+  };
+}
+
+export async function payOrder(idOrCode: string, user: AuthUser) {
+  const order = await findAccessibleOrder(idOrCode, user);
+  if (order.status !== "PENDING_PAYMENT") {
+    throw new AppError(409, "cannot_pay", "Pesanan ini sudah dibayar atau dibatalkan.");
+  }
+  const updated = await prisma.$transaction(async (tx) => {
+    const changed = await tx.order.updateMany({
+      where: { id: order.id, status: "PENDING_PAYMENT" },
+      data: { status: needsReview(order) ? "PRESCRIPTION_REVIEW" : "PROCESSING", paidAt: new Date() },
+    });
+    if (changed.count === 0) throw new AppError(409, "cannot_pay", "Pesanan ini sudah dibayar atau dibatalkan.");
+    if (order.frameId) {
+      const stock = await tx.frame.updateMany({
+        where: { id: order.frameId, stock: { gt: 0 } },
+        data: { stock: { decrement: 1 } },
+      });
+      if (stock.count === 0) throw OUT_OF_STOCK();
+    }
+    return tx.order.findUniqueOrThrow({ where: { id: order.id }, include });
   });
   return serializeOrder(updated);
 }

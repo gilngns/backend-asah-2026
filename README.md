@@ -150,6 +150,8 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | POST | `/api/orders` 🔒 | buat pesanan (lihat contoh) |
 | GET | `/api/orders` 🔒 | riwayat pesanan sendiri (admin: `?all=true`) |
 | GET | `/api/orders/:idAtauKode` 🔒 | detail pesanan |
+| GET | `/api/orders/:idAtauKode/payment` 🔒 | info pembayaran QRIS simulasi (`amount`, `qrString`, `status` UNPAID/PAID/CANCELLED) |
+| POST | `/api/orders/:idAtauKode/pay` 🔒 | tombol "Sudah bayar" (simulasi): tandai lunas dan kurangi stok frame |
 | POST | `/api/orders/:id/cancel` 🔒 | batalkan (selama belum diproses) |
 | PATCH | `/api/orders/:id/status` 🔒 admin | ubah status |
 | GET | `/api/reviews` | `?frameId=&page=&limit=` → `items` + `summary` (rata-rata, distribusi bintang) |
@@ -217,9 +219,18 @@ POST /api/orders
 
 Untuk frame + lensa, pakai `"type": "FRAME_LENS"` dan tambahkan `"frameId"`. PD boleh dikirim sebagai `{ "total": 62 }`. Bila resep diisi dari foto, kirim `"prescriptionSource": "OCR"` beserta `"prescriptionWarnings"` dari hasil OCR.
 
-Server memvalidasi resep dengan aturan yang sama seperti layanan AI (kelipatan 0,25, aksis wajib bila ada silinder, PD 45-80 mm), menghitung diameter lensa dan total harga, serta mengurangi stok frame. Pesanan dari OCR yang masih punya peringatan berstatus `PRESCRIPTION_REVIEW` agar dicek optik dulu.
+Server memvalidasi resep dengan aturan yang sama seperti layanan AI (kelipatan 0,25, aksis wajib bila ada silinder, PD 45-80 mm) serta menghitung diameter lensa dan total harga. Stok frame baru dikurangi saat pesanan dibayar. Pesanan dari OCR yang masih punya peringatan masuk `PRESCRIPTION_REVIEW` setelah dibayar agar dicek optik dulu.
 
-Status: `PENDING_PAYMENT` → `PRESCRIPTION_REVIEW` → `PROCESSING` → `SHIPPED` → `COMPLETED` (atau `CANCELLED`).
+Status: `PENDING_PAYMENT` → (`PRESCRIPTION_REVIEW`) → `PROCESSING` → `SHIPPED` → `COMPLETED` (atau `CANCELLED`).
+
+### Pembayaran QRIS (simulasi)
+
+Belum memakai payment gateway sungguhan, tidak ada uang yang berpindah.
+
+1. Setelah `POST /api/orders`, pesanan berstatus `PENDING_PAYMENT`. Stok frame hanya dicek, belum dikurangi.
+2. `GET /api/orders/:id/payment` mengembalikan `{ method: "QRIS", simulated: true, amount, status, qrString, paidAt }`. Tampilkan `qrString` sebagai gambar QR (misalnya dengan paket `qrcode.react`) beserta `amount`.
+3. Tombol "Sudah bayar" memanggil `POST /api/orders/:id/pay`. Server mengurangi stok frame, mengisi `paidAt`, lalu memindahkan status ke `PROCESSING`, atau ke `PRESCRIPTION_REVIEW` bila resep dari OCR masih punya peringatan. Bila stok habis lebih dulu dibeli orang lain, hasilnya 409 `out_of_stock`.
+4. Membayar dua kali atau membayar pesanan batal menghasilkan 409 `cannot_pay`. Pesanan lunas yang dibatalkan mengembalikan stok frame.
 
 ## Contoh pemakaian di frontend
 
@@ -296,6 +307,7 @@ Setelah itu setiap push ke `main` yang lolos CI otomatis terpasang di server. De
 ## Catatan & yang belum
 
 - Gaya (`style`) dua frame dummy yang belum punya `shape` di frontend (`kudus-titanium-light` → rimless, `kalimaya-honey-demi` → wayfarer) masih tebakan, cek di `prisma/seed.ts`.
-- Belum ada: pembayaran, pengiriman email reset kata sandi, login Google, unggah gambar produk.
+- Pembayaran masih simulasi QRIS (lihat di atas), belum memakai payment gateway.
+- Belum ada: pengiriman email reset kata sandi, login Google, unggah gambar produk.
 - `npm audit` melaporkan celah ReDoS di dependensi CLI Prisma (`effect`), hanya dipakai saat development. Jangan jalankan `npm audit fix --force` (menurunkan Prisma ke v6).
 - Privasi: foto wajah dan resep tidak disimpan backend. Dengan `AI_OCR_ENGINE=auto|groq` foto resep dikirim layanan AI ke Groq; pakai `local` bila toko tidak mengizinkan.

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAdmin, requireAuth } from "../../shared/middleware/auth.js";
 import { createOrderBody, listOrdersQuery, updateStatusBody } from "./orders.schema.js";
-import { cancelOrder, createOrder, getOrder, listOrders, updateOrderStatus } from "./orders.service.js";
+import { cancelOrder, createOrder, getOrder, getPayment, listOrders, payOrder, updateOrderStatus } from "./orders.service.js";
 
 export const ordersRouter = Router();
 ordersRouter.use(requireAuth);
@@ -17,6 +17,14 @@ ordersRouter.get("/", async (req, res) => {
 
 ordersRouter.get("/:id", async (req, res) => {
   res.json(await getOrder(req.params.id, req.user!));
+});
+
+ordersRouter.get("/:id/payment", async (req, res) => {
+  res.json(await getPayment(req.params.id, req.user!));
+});
+
+ordersRouter.post("/:id/pay", async (req, res) => {
+  res.json(await payOrder(req.params.id, req.user!));
 });
 
 ordersRouter.post("/:id/cancel", async (req, res) => {

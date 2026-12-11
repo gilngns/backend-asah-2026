@@ -1,6 +1,7 @@
 import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import { registerUser, useTestApp, validPrescription } from "../../../tests/helpers.js";
+import { prisma } from "../../shared/prisma.js";
 
 const ctx = useTestApp();
 let auth: Record<string, string> = {};
@@ -57,8 +58,10 @@ describe("orders", () => {
     );
   });
 
-  it("frame + lensa mengurangi stok; resep OCR dengan peringatan masuk tinjauan", async () => {
+  it("frame + lensa: stok berkurang saat dibayar; resep OCR dengan peringatan masuk tinjauan", async () => {
     const before = (await request(ctx.app).get("/api/frames/samudra-round-gold")).body;
+    const stock = async () => (await prisma.frame.findUniqueOrThrow({ where: { id: "samudra-round-gold" } })).stock;
+    const initial = await stock();
     const r = await request(ctx.app)
       .post("/api/orders")
       .set(auth)
@@ -73,12 +76,55 @@ describe("orders", () => {
         consent: true,
       });
     expect(r.status).toBe(201);
-    expect(r.body.status).toBe("PRESCRIPTION_REVIEW");
+    expect(r.body.status).toBe("PENDING_PAYMENT");
+    expect(r.body.paidAt).toBeNull();
     expect(r.body.price.total).toBe(before.price + 250000 + 20000);
     expect(r.body.frameSize.width).toBe(49);
+    expect(await stock()).toBe(initial);
+
+    const payment = await request(ctx.app).get(`/api/orders/${r.body.code}/payment`).set(auth);
+    expect(payment.status).toBe(200);
+    expect(payment.body).toMatchObject({ method: "QRIS", simulated: true, amount: r.body.price.total, status: "UNPAID" });
+    expect(payment.body.qrString).toContain(r.body.code);
+
+    const paid = await request(ctx.app).post(`/api/orders/${r.body.id}/pay`).set(auth);
+    expect(paid.status).toBe(200);
+    expect(paid.body.status).toBe("PRESCRIPTION_REVIEW");
+    expect(paid.body.paidAt).not.toBeNull();
+    expect(await stock()).toBe(initial - 1);
+
+    const again = await request(ctx.app).post(`/api/orders/${r.body.id}/pay`).set(auth);
+    expect(again.status).toBe(409);
+    expect(await stock()).toBe(initial - 1);
+
     const list = await request(ctx.app).get("/api/orders").set(auth);
     expect(list.body.items.length).toBe(2);
     await request(ctx.app).post(`/api/orders/${r.body.id}/cancel`).set(auth);
+    expect(await stock()).toBe(initial);
+  });
+
+  it("resep manual setelah dibayar langsung diproses; pesanan batal tidak bisa dibayar", async () => {
+    const body = {
+      type: "LENS_ONLY",
+      lensId: "blue_light",
+      prescription: validPrescription,
+      pd: { total: 62 },
+      frameWidth: 52,
+      consent: true,
+    };
+    const a = await request(ctx.app).post("/api/orders").set(auth).send(body);
+    const paid = await request(ctx.app).post(`/api/orders/${a.body.code}/pay`).set(auth);
+    expect(paid.body.status).toBe("PROCESSING");
+    expect((await request(ctx.app).get(`/api/orders/${a.body.id}/payment`).set(auth)).body.status).toBe("PAID");
+
+    const b = await request(ctx.app).post("/api/orders").set(auth).send(body);
+    await request(ctx.app).post(`/api/orders/${b.body.id}/cancel`).set(auth);
+    const late = await request(ctx.app).post(`/api/orders/${b.body.id}/pay`).set(auth);
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe("cannot_pay");
+
+    const other = (await registerUser(ctx.app, "orders-lain")).auth;
+    expect((await request(ctx.app).post(`/api/orders/${a.body.id}/pay`).set(other)).status).toBe(404);
   });
 
   it("tanpa persetujuan ditolak", async () => {
