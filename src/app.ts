@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { config } from "./config.js";
 import { errorHandler, notFoundHandler } from "./shared/middleware/error.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { faceMatchRouter } from "./modules/face-match/face-match.routes.js";
 import { framesRouter } from "./modules/frames/frames.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { lensesRouter } from "./modules/lenses/lenses.routes.js";
@@ -20,6 +21,7 @@ export function createApp() {
   app.use("/api/auth", authRouter);
   app.use("/api/frames", framesRouter);
   app.use("/api/lenses", lensesRouter);
+  app.use("/api/face-match", faceMatchRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
