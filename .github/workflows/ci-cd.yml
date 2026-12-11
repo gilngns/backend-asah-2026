@@ -1,0 +1,125 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Cek komentar dan typecheck
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Pastikan tidak ada komentar di kode
+        run: node scripts/check-comments.mjs
+      - name: Typecheck
+        run: npm run typecheck
+
+  test:
+    name: Tes integrasi
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: optik
+          POSTGRES_PASSWORD: optik
+          POSTGRES_DB: optik
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U optik -d optik"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://optik:optik@localhost:5432/optik?schema=public
+      JWT_SECRET: ci-test-secret-bukan-untuk-produksi-0123456789
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Migrasi database
+        run: npx prisma migrate deploy
+      - name: Seed data awal
+        run: npm run db:seed
+      - name: Jalankan tes
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  docker:
+    name: Build image Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validasi docker-compose
+        env:
+          JWT_SECRET: ci-test-secret-bukan-untuk-produksi-0123456789
+        run: docker compose config --quiet
+      - name: Build image API
+        run: docker build --target runtime -t optik-backend:ci .
+      - name: Uji image bisa menyala
+        run: |
+          docker run -d --name api-ci -p 4000:4000 \
+            -e DATABASE_URL=postgresql://x:x@127.0.0.1:1/x \
+            -e JWT_SECRET=ci-test-secret-bukan-untuk-produksi-0123456789 \
+            optik-backend:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:4000/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs api-ci
+          exit 1
+
+  deploy:
+    name: Deploy ke server
+    needs: [lint, test, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '~/backend-asah-2026' }}
+    steps:
+      - name: Siapkan kunci SSH
+        run: |
+          test -n "$SSH_HOST" && test -n "$SSH_USER" && test -n "$SSH_KEY" || { echo "Secret SSH_HOST, SSH_USER, SSH_KEY wajib diisi."; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+      - name: Tarik kode terbaru dan jalankan ulang container
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
+            "set -e; cd $DEPLOY_PATH; git fetch origin main; git reset --hard origin/main; docker compose up -d --build --remove-orphans; docker image prune -f"
+      - name: Cek API sehat
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
+            'for i in $(seq 1 30); do curl -fsS http://localhost:4000/api/health | grep -q database...ok && exit 0; sleep 2; done; docker compose -f '"$DEPLOY_PATH"'/docker-compose.yml logs --tail 50 api; exit 1'

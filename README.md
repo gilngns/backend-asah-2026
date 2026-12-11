@@ -252,6 +252,47 @@ form.append("image", file);
 const hasil = await api("/api/face-match?explain=true", { method: "POST", body: form });
 ```
 
+## CI/CD
+
+Workflow ada di `.github/workflows/ci-cd.yml` dan berjalan di GitHub Actions setiap push ke `main` dan setiap pull request.
+
+| Job | Isi |
+|---|---|
+| Cek komentar dan typecheck | `node scripts/check-comments.mjs` (gagal bila ada komentar di kode) dan `npm run typecheck` |
+| Tes integrasi | PostgreSQL sementara, migrasi, seed, `npm test`, `npm run build` |
+| Build image Docker | validasi `docker-compose.yml`, build image API, pastikan container menyala dan `/api/health` menjawab |
+| Deploy ke server | hanya di push ke `main`, hanya bila tiga job di atas lolos dan deploy sudah diaktifkan |
+
+### Mengaktifkan deploy
+
+Deploy masuk ke server lewat SSH, menarik kode terbaru, lalu menjalankan `docker compose up -d --build`. Sebelum diaktifkan, job ini dilewati.
+
+1. Siapkan server (sekali saja):
+
+   ```sh
+   git clone https://github.com/gilngns/backend-asah-2026.git ~/backend-asah-2026
+   cd ~/backend-asah-2026
+   cp .env.example .env
+   docker compose up -d --build
+   ```
+
+   Server butuh Docker, Docker Compose, git, dan curl. Isi `.env` di server dengan `JWT_SECRET` dan `POSTGRES_PASSWORD` yang kuat, `CORS_ORIGINS` berisi domain frontend, dan `AI_SERVICE_URL_DOCKER` berisi alamat layanan AI.
+
+2. Buat kunci SSH khusus deploy, pasang kunci publiknya di `~/.ssh/authorized_keys` server.
+
+3. Di GitHub: Settings > Secrets and variables > Actions.
+
+   | Jenis | Nama | Isi |
+   |---|---|---|
+   | Secret | `SSH_HOST` | IP atau domain server |
+   | Secret | `SSH_USER` | user SSH di server |
+   | Secret | `SSH_KEY` | isi kunci privat deploy |
+   | Secret | `SSH_PORT` | opsional, default 22 |
+   | Variable | `DEPLOY_PATH` | opsional, default `~/backend-asah-2026` |
+   | Variable | `DEPLOY_ENABLED` | `true` untuk menyalakan deploy |
+
+Setelah itu setiap push ke `main` yang lolos CI otomatis terpasang di server. Deploy berhenti dengan status gagal bila `/api/health` tidak melaporkan database `ok` dalam 60 detik.
+
 ## Catatan & yang belum
 
 - Gaya (`style`) dua frame dummy yang belum punya `shape` di frontend (`kudus-titanium-light` → rimless, `kalimaya-honey-demi` → wayfarer) masih tebakan, cek di `prisma/seed.ts`.
