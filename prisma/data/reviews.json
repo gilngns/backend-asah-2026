@@ -1,0 +1,47 @@
+[
+  {
+    "name": "Dimas Arya",
+    "initials": "DA",
+    "city": "Semarang",
+    "product": "Sekar Titanium S3",
+    "rating": 5,
+    "quote": "Awalnya ragu memilih frame online. Setelah mencoba Face Match, rekomendasinya terasa pas dan frame-nya nyaman dipakai seharian.",
+    "createdAt": "2025-10-25"
+  },
+  {
+    "name": "Nadia Kirana",
+    "initials": "NK",
+    "city": "Jakarta Selatan",
+    "product": "Kalimaya 2210",
+    "rating": 5,
+    "quote": "Proses konsultasinya jelas dan membantu. Lensa terasa nyaman saat bekerja di depan layar, sementara frame-nya ringan.",
+    "createdAt": "2025-10-20"
+  },
+  {
+    "name": "Hendra Wijaya",
+    "initials": "HW",
+    "city": "Surabaya",
+    "product": "Bromo 540 Matte Black",
+    "rating": 5,
+    "quote": "Pilihan frame-nya banyak dan timnya sabar menjelaskan bahan serta model. Saya jadi lebih mudah menentukan pilihan.",
+    "createdAt": "2025-10-15"
+  },
+  {
+    "name": "Rani Putri",
+    "initials": "RP",
+    "city": "Yogyakarta",
+    "product": "Ayla Classic",
+    "rating": 5,
+    "quote": "Konsultasi lewat WhatsApp terasa praktis dan responsif. Pesanan dikemas rapi, dan frame yang datang nyaman dipakai.",
+    "createdAt": "2025-10-10"
+  },
+  {
+    "name": "Fajar Maulana",
+    "initials": "FM",
+    "city": "Bandung",
+    "product": "Nusa Light 08",
+    "rating": 4.5,
+    "quote": "Akhirnya menemukan bentuk frame yang cocok untuk kerja dan kegiatan sehari-hari. Proses memilihnya juga terasa menyenangkan.",
+    "createdAt": "2025-10-05"
+  }
+]
