@@ -1,0 +1,155 @@
+import { randomBytes } from "node:crypto";
+import type { Frame, Lens, Order } from "../../generated/prisma/client.js";
+import { config } from "../../config.js";
+import { prisma } from "../../shared/prisma.js";
+import { AppError, badRequest, notFound } from "../../shared/errors.js";
+import type { AuthUser } from "../../shared/middleware/auth.js";
+import { pdErrors, prescriptionErrors } from "../prescriptions/prescriptions.schema.js";
+import type { CreateOrderBody, ORDER_STATUSES } from "./orders.schema.js";
+
+const include = { frame: true, lens: true } as const;
+const CANCELLABLE = ["PENDING_PAYMENT", "PRESCRIPTION_REVIEW"];
+
+type FullOrder = Order & { frame: Frame | null; lens: Lens };
+
+export function lensDiameter(frameWidth: number | null) {
+  if (!frameWidth) return null;
+  return frameWidth > 56 ? 75 : frameWidth <= 48 ? 65 : 70;
+}
+
+function orderCode() {
+  const d = new Date();
+  const ymd =
+    `${d.getFullYear() % 100}`.padStart(2, "0") +
+    `${d.getMonth() + 1}`.padStart(2, "0") +
+    `${d.getDate()}`.padStart(2, "0");
+  return `OPT-${ymd}-${randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+export function serializeOrder(o: FullOrder) {
+  return {
+    id: o.id,
+    code: o.code,
+    type: o.type,
+    status: o.status,
+    createdAt: o.createdAt,
+    frame: o.frame && { id: o.frame.id, name: o.frame.name, image: o.frame.image, size: o.frame.size },
+    lens: { id: o.lens.id, name: o.lens.name },
+    prescription: o.prescription,
+    prescriptionSource: o.prescriptionSource,
+    prescriptionWarnings: o.prescriptionWarnings,
+    pd: { right: o.pdRight, left: o.pdLeft, total: o.pdTotal },
+    frameSize: {
+      width: o.frameWidth,
+      bridge: o.bridgeWidth,
+      height: o.frameHeight,
+      type: o.frameType,
+      lensDiameter: o.lensDiameter,
+    },
+    notes: o.notes,
+    price: { frame: o.framePrice, lens: o.lensPrice, shipping: o.shippingCost, total: o.total },
+  };
+}
+
+function validateOrder(body: CreateOrderBody) {
+  const errors = prescriptionErrors(body.prescription);
+  const pd = pdErrors(body.pd);
+  errors.push(...pd.errors);
+  if (body.type === "FRAME_LENS" && !body.frameId) errors.push({ field: "frameId", message: "Pilih frame terlebih dahulu." });
+  if (body.type === "LENS_ONLY" && !body.frameWidth) errors.push({ field: "frameWidth", message: "Isi lebar lensa frame tujuan." });
+  if (errors.length) {
+    throw new AppError(422, "invalid_request", "Data pesanan belum lengkap atau tidak valid.", { fields: errors });
+  }
+  return pd.total!;
+}
+
+export async function createOrder(userId: string, body: CreateOrderBody) {
+  const pdTotal = validateOrder(body);
+
+  const lens = await prisma.lens.findFirst({ where: { id: body.lensId, isActive: true } });
+  if (!lens) throw badRequest("Jenis lensa tidak ditemukan.");
+
+  const order = await prisma.$transaction(async (tx) => {
+    let frame: Frame | null = null;
+    if (body.type === "FRAME_LENS") {
+      frame = await tx.frame.findFirst({ where: { id: body.frameId, isActive: true } });
+      if (!frame) throw badRequest("Frame tidak ditemukan.");
+      const updated = await tx.frame.updateMany({
+        where: { id: frame.id, stock: { gt: 0 } },
+        data: { stock: { decrement: 1 } },
+      });
+      if (updated.count === 0) throw new AppError(409, "out_of_stock", "Maaf, stok frame ini sedang habis.");
+    }
+    const framePrice = frame?.price ?? 0;
+    const width = body.frameWidth ?? (frame ? Number(frame.size.split("-")[0]) || null : null);
+    const needsReview = body.prescriptionSource === "OCR" && body.prescriptionWarnings.some((w) => w !== "pd_missing");
+
+    return tx.order.create({
+      data: {
+        code: orderCode(),
+        userId,
+        type: body.type,
+        status: needsReview ? "PRESCRIPTION_REVIEW" : "PENDING_PAYMENT",
+        frameId: frame?.id ?? null,
+        lensId: lens.id,
+        prescription: body.prescription,
+        prescriptionSource: body.prescriptionSource,
+        prescriptionWarnings: body.prescriptionWarnings,
+        pdRight: body.pd.right,
+        pdLeft: body.pd.left,
+        pdTotal,
+        frameWidth: width,
+        bridgeWidth: body.bridgeWidth,
+        frameHeight: body.frameHeight,
+        frameType: body.frameType,
+        lensDiameter: lensDiameter(width),
+        notes: body.notes || null,
+        framePrice,
+        lensPrice: lens.price,
+        shippingCost: config.shippingCost,
+        total: framePrice + lens.price + config.shippingCost,
+      },
+      include,
+    });
+  });
+
+  return serializeOrder(order);
+}
+
+export async function listOrders(user: AuthUser, all: boolean) {
+  const everyone = user.role === "ADMIN" && all;
+  const orders = await prisma.order.findMany({
+    where: everyone ? {} : { userId: user.id },
+    orderBy: { createdAt: "desc" },
+    include,
+    take: 100,
+  });
+  return { items: orders.map(serializeOrder) };
+}
+
+async function findAccessibleOrder(idOrCode: string, user: AuthUser) {
+  const order = await prisma.order.findFirst({ where: { OR: [{ id: idOrCode }, { code: idOrCode }] }, include });
+  if (!order || (order.userId !== user.id && user.role !== "ADMIN")) throw notFound("Pesanan tidak ditemukan.");
+  return order;
+}
+
+export async function getOrder(idOrCode: string, user: AuthUser) {
+  return serializeOrder(await findAccessibleOrder(idOrCode, user));
+}
+
+export async function cancelOrder(idOrCode: string, user: AuthUser) {
+  const order = await findAccessibleOrder(idOrCode, user);
+  if (!CANCELLABLE.includes(order.status)) {
+    throw new AppError(409, "cannot_cancel", "Pesanan yang sudah diproses tidak bisa dibatalkan.");
+  }
+  const updated = await prisma.$transaction(async (tx) => {
+    if (order.frameId) await tx.frame.update({ where: { id: order.frameId }, data: { stock: { increment: 1 } } });
+    return tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" }, include });
+  });
+  return serializeOrder(updated);
+}
+
+export async function updateOrderStatus(idOrCode: string, user: AuthUser, status: (typeof ORDER_STATUSES)[number]) {
+  const order = await findAccessibleOrder(idOrCode, user);
+  return serializeOrder(await prisma.order.update({ where: { id: order.id }, data: { status }, include }));
+}
