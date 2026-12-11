@@ -73,7 +73,7 @@ function fakeAiService(state: { mode: "ok" | "down"; lastRecommendBody: unknown 
     req.on("end", () => {
       if (state.mode === "down") return send(503, { error: { code: "ai_unavailable", message: "x", details: {} } });
       const url = req.url ?? "";
-      if (url === "/health") return send(200, { status: "ok", models_loaded: true, gemini_configured: false });
+      if (url === "/health") return send(200, { status: "ok", models_loaded: true, groq_configured: false });
       if (url.startsWith("/v1/face-match")) return send(200, faceMatchResponse);
       if (url === "/v1/frames/recommend") {
         state.lastRecommendBody = JSON.parse(raw);

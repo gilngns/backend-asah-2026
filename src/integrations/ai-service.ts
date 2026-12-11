@@ -23,7 +23,7 @@ export type Recommendation = {
   products: unknown[];
   reason: string;
   explanation: string | null;
-  explanation_source: "gemini" | "template" | null;
+  explanation_source: "groq" | "template" | null;
   rules_version: string;
 };
 
@@ -78,7 +78,7 @@ function imageForm(file: UploadedImage): FormData {
 }
 
 export const ai = {
-  health: () => call<{ status: string; models_loaded: boolean; gemini_configured: boolean }>("/health", { method: "GET" }),
+  health: () => call<{ status: string; models_loaded: boolean; groq_configured: boolean }>("/health", { method: "GET" }),
 
   faceMatch: (file: UploadedImage, explain: boolean) =>
     call<FaceMatchResult>(`/v1/face-match?explain=${explain}`, { method: "POST", body: imageForm(file) }),

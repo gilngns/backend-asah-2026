@@ -10,7 +10,7 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
   AI_SERVICE_URL: z.string().url().default("http://localhost:8000"),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
-  AI_OCR_ENGINE: z.enum(["auto", "gemini", "local"]).default("auto"),
+  AI_OCR_ENGINE: z.enum(["auto", "groq", "local"]).default("auto"),
   FRONTEND_URL: z.string().default("http://localhost:3000"),
   SHIPPING_COST: z.coerce.number().int().nonnegative().default(20000),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(8),

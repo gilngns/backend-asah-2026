@@ -177,7 +177,7 @@ Content-Type: multipart/form-data   (field: image, JPG/PNG/WEBP, maks 8 MB)
     "styles": [{ "style": "wayfarer", "name": "Wayfarer", "score": 2 }],
     "avoidStyles": [{ "style": "round", "name": "Bulat" }],
     "reason": "Wajah bulat terlihat lebih tegas dengan frame bersudut ...",
-    "explanation": "Kak, ...", "explanationSource": "gemini"
+    "explanation": "Kak, ...", "explanationSource": "groq"
   },
   "frames": [{ "id": "arjuna-classic-black", "name": "Arjuna Classic Black", "...": "...", "match": { "score": 2.5, "matchedStyle": true } }]
 }
@@ -298,4 +298,4 @@ Setelah itu setiap push ke `main` yang lolos CI otomatis terpasang di server. De
 - Gaya (`style`) dua frame dummy yang belum punya `shape` di frontend (`kudus-titanium-light` → rimless, `kalimaya-honey-demi` → wayfarer) masih tebakan, cek di `prisma/seed.ts`.
 - Belum ada: pembayaran, pengiriman email reset kata sandi, login Google, unggah gambar produk.
 - `npm audit` melaporkan celah ReDoS di dependensi CLI Prisma (`effect`), hanya dipakai saat development. Jangan jalankan `npm audit fix --force` (menurunkan Prisma ke v6).
-- Privasi: foto wajah dan resep tidak disimpan backend. Dengan `AI_OCR_ENGINE=auto|gemini` foto resep dikirim layanan AI ke Google; pakai `local` bila toko tidak mengizinkan.
+- Privasi: foto wajah dan resep tidak disimpan backend. Dengan `AI_OCR_ENGINE=auto|groq` foto resep dikirim layanan AI ke Groq; pakai `local` bila toko tidak mengizinkan.
