@@ -1,0 +1,246 @@
+# Optik Backend
+
+Backend toko kacamata (Capstone Asah 2026, tim Nexolution). Menghubungkan:
+
+- **Frontend** Next.js: [Ramdanii19/optik](https://github.com/Ramdanii19/optik) (port 3000)
+- **Layanan AI** FastAPI: [iqbalrza/asah-2026-genai](https://github.com/iqbalrza/asah-2026-genai) (port 8000)
+
+```
+Browser (optik :3000) ──► optik-backend :4000 ──► PostgreSQL (akun, katalog, pesanan, ulasan)
+                                   │
+                                   └──► layanan AI :8000  (/v1/face-match, /v1/frames/recommend, /v1/prescriptions/ocr)
+```
+
+Frontend **hanya memanggil backend ini**, tidak langsung ke layanan AI. Backend:
+
+- meneruskan foto (di memori, tidak disimpan) ke layanan AI,
+- mencocokkan gaya frame hasil AI dengan **katalog toko di database** (produk di layanan AI hanya contoh fiktif),
+- menerjemahkan bentuk wajah (Round → Bulat, dst.) dan hasil OCR ke format form frontend,
+- menyimpan akun, pesanan, dan ulasan; harga selalu dihitung di server.
+
+Stack: Node.js 20.19+ · Express 5 · TypeScript · Prisma 7 · PostgreSQL · Zod · JWT.
+
+## Struktur folder
+
+```
+src/
+  app.ts                  menyusun middleware dan rute
+  server.ts               menyalakan server
+  config.ts               membaca dan memvalidasi .env
+  modules/                satu folder per fitur
+    auth/                 daftar, masuk, lupa kata sandi
+    frames/               katalog frame
+    lenses/               jenis lensa
+    orders/               pesanan
+    reviews/              ulasan
+    face-match/           Face Match (bentuk wajah ke frame katalog)
+    prescriptions/        OCR dan validasi resep
+    health/               cek status
+  shared/                 dipakai lintas fitur
+    middleware/           auth, error, upload, rate limit
+    errors.ts  prisma.ts  query.ts
+  integrations/
+    ai-service.ts         klien layanan AI (asah-2026-genai)
+prisma/                   skema, migrasi, seed, data awal
+tests/helpers.ts          server AI tiruan dan pembantu tes
+```
+
+Setiap modul berisi file dengan peran yang sama:
+
+| File | Isi |
+|---|---|
+| `*.routes.ts` | rute Express: membaca request, memanggil service, mengirim response |
+| `*.schema.ts` | validasi input dengan Zod |
+| `*.service.ts` | logika bisnis dan query database |
+| `*.test.ts` | tes integrasi modul itu |
+
+Menambah fitur baru: buat folder di `modules/` dengan pola yang sama, lalu daftarkan router-nya di `app.ts`.
+
+## Menjalankan dengan Docker
+
+Cukup Docker Desktop, tidak perlu Node.js atau PostgreSQL di laptop.
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+Isi `JWT_SECRET` di `.env` dulu (string acak minimal 32 karakter). Compose menjalankan tiga layanan:
+
+| Layanan | Isi |
+|---|---|
+| `db` | PostgreSQL 17 Alpine, data di volume `optik_db-data`, bisa diakses dari laptop di `localhost:5433` |
+| `migrate` | sekali jalan: `prisma migrate deploy` lalu seed, setelah itu berhenti |
+| `api` | backend di `http://localhost:4000`, image ±66 MB, dibatasi RAM 256 MB |
+
+Layanan AI dianggap jalan di laptop pada port 8000 (`AI_SERVICE_URL_DOCKER`, default `http://host.docker.internal:8000`). Kalau layanan AI ikut di Docker atau di server lain, ganti nilainya.
+
+Perintah lain:
+
+```sh
+docker compose logs -f api
+docker compose down
+docker compose down -v
+```
+
+`down` menghentikan semua container, `down -v` sekaligus menghapus isi database.
+
+Akun admin (opsional): isi `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` di `.env` sebelum `docker compose up`.
+
+## Menjalankan tanpa Docker
+
+1. Buat database `optik` di PostgreSQL (Laragon: HeidiSQL/pgAdmin, atau `createdb -U postgres optik`).
+2. Salin `.env.example` menjadi `.env`, isi `DATABASE_URL` dan `JWT_SECRET`, lalu jalankan:
+
+   ```sh
+   npm install
+   npx prisma migrate deploy
+   npm run db:seed
+   npm run dev
+   ```
+
+   `db:seed` mengisi 6 frame, 3 lensa, dan 5 ulasan dari data dummy frontend. API jalan di `http://localhost:4000`.
+
+3. Jalankan layanan AI (repo asah-2026-genai) di port 8000, lalu cek `GET /api/health`.
+
+Di frontend, buat `.env.local` berisi `NEXT_PUBLIC_API_URL=http://localhost:4000`.
+
+Tes: `npm test` (butuh database yang sudah dimigrasi + di-seed; layanan AI diganti server tiruan).
+
+## Kontrak API
+
+Semua error berbentuk sama dengan layanan AI:
+
+```json
+{ "error": { "code": "invalid_request", "message": "Data pesanan belum lengkap atau tidak valid.", "details": { "fields": [{ "field": "prescription.od.axis", "message": "Aksis mata kanan (OD) wajib diisi karena ada silinder." }] } } }
+```
+
+Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| GET | `/api/health` | status database & layanan AI |
+| POST | `/api/auth/register` | `{email, password, name?}` → `{user, token}` |
+| POST | `/api/auth/login` | `{email, password}` → `{user, token}` |
+| GET | `/api/auth/me` 🔒 | akun yang sedang masuk |
+| POST | `/api/auth/forgot-password` | `{email}`; link reset dicetak ke log server (belum ada email) |
+| POST | `/api/auth/reset-password` | `{token, password}` |
+| GET | `/api/frames` | `?q=&category=&material=&faceShape=&minPrice=&maxPrice=&sort=newest\|price_asc\|price_desc\|name&page=&limit=` |
+| GET | `/api/frames/filters` | opsi filter + jumlah produk (sidebar katalog) |
+| GET | `/api/frames/:id` | detail + `rating` + `similar` |
+| POST/PATCH | `/api/frames`, `/api/frames/:id` 🔒 admin | kelola katalog |
+| GET | `/api/lenses` | jenis lensa (`price` = tambahan saat checkout, `startingPrice` = harga di halaman /lensa) |
+| POST | `/api/face-match` | multipart `image`, `?explain=true` → bentuk wajah + gaya + frame katalog |
+| POST | `/api/face-match/recommend` | `{shape: "Bulat"}` saat pembeli memilih bentuk sendiri |
+| POST | `/api/prescriptions/ocr` | multipart `image` → nilai resep siap isi form |
+| POST | `/api/orders` 🔒 | buat pesanan (lihat contoh) |
+| GET | `/api/orders` 🔒 | riwayat pesanan sendiri (admin: `?all=true`) |
+| GET | `/api/orders/:idAtauKode` 🔒 | detail pesanan |
+| POST | `/api/orders/:id/cancel` 🔒 | batalkan (selama belum diproses) |
+| PATCH | `/api/orders/:id/status` 🔒 admin | ubah status |
+| GET | `/api/reviews` | `?frameId=&page=&limit=` → `items` + `summary` (rata-rata, distribusi bintang) |
+| POST | `/api/reviews` 🔒 | `{frameId? / product?, rating 1-5, quote, city?}` |
+
+Bentuk objek frame dan ulasan sama dengan interface `Frame` dan `CustomerReview` di frontend, jadi data dummy bisa langsung diganti.
+
+### Face Match
+
+```http
+POST /api/face-match?explain=true
+Content-Type: multipart/form-data   (field: image, JPG/PNG/WEBP, maks 8 MB)
+```
+
+```json
+{
+  "faceShape": {
+    "status": "ok", "display": "single", "message": "Bentuk wajah Anda kemungkinan besar Round.",
+    "prediction": { "shape": "Round", "label": "Bulat", "confidence": 0.988 },
+    "top2": [{ "shape": "Round", "label": "Bulat", "confidence": 0.988 }, { "shape": "Oval", "label": "Oval", "confidence": 0.01 }],
+    "warnings": [],
+    "choices": [{ "shape": "Heart", "label": "Hati" }, { "shape": "Oblong", "label": "Lonjong" }, "..."]
+  },
+  "recommendation": {
+    "styles": [{ "style": "wayfarer", "name": "Wayfarer", "score": 2 }],
+    "avoidStyles": [{ "style": "round", "name": "Bulat" }],
+    "reason": "Wajah bulat terlihat lebih tegas dengan frame bersudut ...",
+    "explanation": "Kak, ...", "explanationSource": "gemini"
+  },
+  "frames": [{ "id": "arjuna-classic-black", "name": "Arjuna Classic Black", "...": "...", "match": { "score": 2.5, "matchedStyle": true } }]
+}
+```
+
+Aturan tampilan (dari tim AI): `display` = `single` tampilkan 1 bentuk, `top2` tampilkan 2 kemungkinan, `retake` minta foto ulang. Pembeli selalu boleh memilih bentuk sendiri dari `choices` lalu memanggil `/api/face-match/recommend`.
+
+### OCR resep
+
+```json
+{
+  "isPrescription": true, "status": "ok", "needsReview": true,
+  "form": { "od": { "sph": "-4.50", "cyl": "-0.75", "axis": "", "add": "" }, "os": { "sph": "+3.25", "cyl": "0.00", "axis": "", "add": "" } },
+  "pd": { "total": 62, "right": null, "left": null },
+  "warnings": [{ "code": "right.axis_missing", "field": "od.axis", "message": "Aksis mata kanan (OD) tidak terbaca, mohon dicek." }],
+  "engine": "local", "fallbackFrom": null
+}
+```
+
+`form` bisa langsung dipakai sebagai state `PrescriptionValues` di `LensOrderForm`. Sorot kolom di `warnings[].field` dan minta pembeli mengecek sebelum lanjut.
+
+### Membuat pesanan
+
+```json
+POST /api/orders
+{
+  "type": "LENS_ONLY",
+  "lensId": "blue_light",
+  "prescription": { "od": { "sph": "-1.00", "cyl": "-0.50", "axis": "175", "add": "" }, "os": { "sph": "-0.75", "cyl": "-0.75", "axis": "180", "add": "" } },
+  "prescriptionSource": "MANUAL",
+  "pd": { "right": 31, "left": 31 },
+  "frameWidth": 52, "bridgeWidth": 18, "frameHeight": 38, "frameType": "full_rim",
+  "notes": "",
+  "consent": true
+}
+```
+
+Untuk frame + lensa, pakai `"type": "FRAME_LENS"` dan tambahkan `"frameId"`. PD boleh dikirim sebagai `{ "total": 62 }`. Bila resep diisi dari foto, kirim `"prescriptionSource": "OCR"` beserta `"prescriptionWarnings"` dari hasil OCR.
+
+Server memvalidasi resep dengan aturan yang sama seperti layanan AI (kelipatan 0,25, aksis wajib bila ada silinder, PD 45-80 mm), menghitung diameter lensa dan total harga, serta mengurangi stok frame. Pesanan dari OCR yang masih punya peringatan berstatus `PRESCRIPTION_REVIEW` agar dicek optik dulu.
+
+Status: `PENDING_PAYMENT` → `PRESCRIPTION_REVIEW` → `PROCESSING` → `SHIPPED` → `COMPLETED` (atau `CANCELLED`).
+
+## Contoh pemakaian di frontend
+
+Simpan sebagai `src/services/api.ts` di repo frontend. Fungsi ini melempar `{ code, message, details }` bila request gagal.
+
+```ts
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const res = await fetch(API + path, {
+    ...init,
+    headers: {
+      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init.headers,
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) throw data.error;
+  return data as T;
+}
+```
+
+Contoh memanggil Face Match:
+
+```ts
+const form = new FormData();
+form.append("image", file);
+const hasil = await api("/api/face-match?explain=true", { method: "POST", body: form });
+```
+
+## Catatan & yang belum
+
+- Gaya (`style`) dua frame dummy yang belum punya `shape` di frontend (`kudus-titanium-light` → rimless, `kalimaya-honey-demi` → wayfarer) masih tebakan, cek di `prisma/seed.ts`.
+- Belum ada: pembayaran, pengiriman email reset kata sandi, login Google, unggah gambar produk.
+- `npm audit` melaporkan celah ReDoS di dependensi CLI Prisma (`effect`), hanya dipakai saat development. Jangan jalankan `npm audit fix --force` (menurunkan Prisma ke v6).
+- Privasi: foto wajah dan resep tidak disimpan backend. Dengan `AI_OCR_ENGINE=auto|gemini` foto resep dikirim layanan AI ke Google; pakai `local` bila toko tidak mengizinkan.
