@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { config } from "./config.js";
 import { errorHandler, notFoundHandler } from "./shared/middleware/error.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { framesRouter } from "./modules/frames/frames.routes.js";
 
 export function createApp() {
   const app = express();
@@ -14,6 +15,7 @@ export function createApp() {
   app.use(express.json({ limit: "100kb" }));
 
   app.use("/api/auth", authRouter);
+  app.use("/api/frames", framesRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
