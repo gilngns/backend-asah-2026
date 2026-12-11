@@ -10,6 +10,7 @@ import { healthRouter } from "./modules/health/health.routes.js";
 import { lensesRouter } from "./modules/lenses/lenses.routes.js";
 import { ordersRouter } from "./modules/orders/orders.routes.js";
 import { prescriptionsRouter } from "./modules/prescriptions/prescriptions.routes.js";
+import { reviewsRouter } from "./modules/reviews/reviews.routes.js";
 
 export function createApp() {
   const app = express();
@@ -24,6 +25,7 @@ export function createApp() {
   app.use("/api/frames", framesRouter);
   app.use("/api/lenses", lensesRouter);
   app.use("/api/orders", ordersRouter);
+  app.use("/api/reviews", reviewsRouter);
   app.use("/api/face-match", faceMatchRouter);
   app.use("/api/prescriptions", prescriptionsRouter);
 
