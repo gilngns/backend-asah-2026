@@ -189,6 +189,7 @@ export async function payOrder(idOrCode: string, user: AuthUser) {
         data: { stock: { decrement: 1 } },
       });
       if (stock.count === 0) throw OUT_OF_STOCK();
+      await tx.savedFrame.deleteMany({ where: { userId: order.userId, kind: "CART", frameId: order.frameId } });
     }
     return tx.order.findUniqueOrThrow({ where: { id: order.id }, include });
   });

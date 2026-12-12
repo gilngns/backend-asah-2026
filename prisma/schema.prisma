@@ -46,6 +46,7 @@ model User {
   reviews     Review[]
   resetTokens PasswordResetToken[]
   resetOtps   PasswordResetOtp[]
+  savedFrames SavedFrame[]
 }
 
 model PasswordResetOtp {
@@ -97,9 +98,27 @@ model Frame {
 
   orders  Order[]
   reviews Review[]
+  savedBy SavedFrame[]
 
   @@index([style])
   @@index([category])
+}
+
+enum SavedFrameKind {
+  CART
+  FAVORITE
+}
+
+model SavedFrame {
+  userId    String
+  kind      SavedFrameKind
+  frameId   String
+  createdAt DateTime       @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  frame Frame @relation(fields: [frameId], references: [id], onDelete: Cascade)
+
+  @@id([userId, kind, frameId])
 }
 
 model Lens {

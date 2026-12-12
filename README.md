@@ -150,6 +150,11 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | POST | `/api/face-match` | multipart `image`, `?explain=true` → bentuk wajah + gaya + frame katalog |
 | POST | `/api/face-match/recommend` | `{shape: "Bulat"}` saat pembeli memilih bentuk sendiri |
 | POST | `/api/prescriptions/ocr` | multipart `image` → nilai resep siap isi form |
+| GET | `/api/cart` 🔒 | isi keranjang: `{items, count, totalPrice}` |
+| POST | `/api/cart` 🔒 | `{frameId}` → isi keranjang + `added` (`false` bila sudah ada) |
+| POST | `/api/cart/sync` 🔒 | `{frameIds: []}`; gabungkan keranjang dari browser setelah login |
+| DELETE | `/api/cart/:frameId`, `/api/cart` 🔒 | hapus satu frame / kosongkan |
+| GET/POST/DELETE | `/api/favorites` 🔒 | favorit (love), bentuknya sama persis dengan `/api/cart` |
 | POST | `/api/orders` 🔒 | buat pesanan (lihat contoh) |
 | GET | `/api/orders` 🔒 | riwayat pesanan sendiri (admin: `?all=true`) |
 | GET | `/api/orders/:idAtauKode` 🔒 | detail pesanan |
@@ -161,6 +166,14 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | POST | `/api/reviews` 🔒 | `{frameId? / product?, rating 1-5, quote, city?}` |
 
 Bentuk objek frame dan ulasan sama dengan interface `Frame` dan `CustomerReview` di frontend, jadi data dummy bisa langsung diganti.
+
+### Keranjang dan favorit
+
+Semua endpoint mengembalikan daftar terbaru, jadi frontend tidak perlu memanggil `GET` lagi setelah mengubah data. Isi `items` sama dengan objek frame di katalog, termasuk harga terkini dan `inStock`.
+
+Satu frame hanya muncul sekali tanpa jumlah, karena satu pesanan berisi satu frame dengan satu resep. Frame otomatis keluar dari keranjang setelah pesanannya dibayar, sedangkan favorit tetap.
+
+Pengunjung yang belum masuk tetap memakai localStorage. Setelah login, kirim isinya ke `/sync` lalu kosongkan localStorage.
 
 ### Lupa kata sandi (OTP)
 
