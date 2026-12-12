@@ -35,9 +35,10 @@ enum PrescriptionSource {
 
 model User {
   id           String   @id @default(cuid())
-  email        String   @unique
+  email        String?  @unique
   name         String?
-  passwordHash String
+  phone        String?
+  passwordHash String?
   role         Role     @default(CUSTOMER)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -47,6 +48,8 @@ model User {
   resetTokens PasswordResetToken[]
   resetOtps   PasswordResetOtp[]
   savedFrames SavedFrame[]
+
+  @@index([phone])
 }
 
 model PasswordResetOtp {
@@ -167,6 +170,14 @@ model Order {
   total        Int
   paidAt       DateTime?
 
+  doctor       String?
+  adminNote    String?
+  revisionNote String?
+  labTable     Int       @default(1)
+  labStep      Int       @default(0)
+  labQc        Boolean[] @default([false, false, false, false])
+  readyAt      DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -175,6 +186,7 @@ model Order {
   lens  Lens   @relation(fields: [lensId], references: [id])
 
   @@index([userId, createdAt])
+  @@index([status, createdAt])
 }
 
 model Review {

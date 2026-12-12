@@ -62,7 +62,7 @@ export async function createReview(userId: string, body: CreateReviewBody) {
     data: {
       userId: user.id,
       frameId: body.frameId ?? null,
-      name: user.name || user.email.split("@")[0]!,
+      name: user.name || (user.email ?? "Pelanggan").split("@")[0]!,
       city: body.city || null,
       product,
       rating: body.rating,

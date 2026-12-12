@@ -6,7 +6,7 @@ import { isMailConfigured, sendOtpEmail } from "../../integrations/mailer.js";
 import { prisma } from "../../shared/prisma.js";
 import { AppError, conflict, notFound } from "../../shared/errors.js";
 import { signToken } from "../../shared/middleware/auth.js";
-import type { LoginBody, RegisterBody } from "./auth.schema.js";
+import type { LoginBody, RegisterBody, UpdateProfileBody } from "./auth.schema.js";
 
 const RESET_TOKEN_TTL_MS = 15 * 60_000;
 const OTP_TTL_MINUTES = 10;
@@ -23,6 +23,7 @@ export const publicUser = (u: User) => ({
   id: u.id,
   email: u.email,
   name: u.name,
+  phone: u.phone,
   role: u.role,
   createdAt: u.createdAt,
 });
@@ -37,6 +38,7 @@ export async function register(body: RegisterBody) {
     data: {
       email: body.email,
       name: body.name || null,
+      phone: body.phone ?? null,
       passwordHash: await bcrypt.hash(body.password, BCRYPT_ROUNDS),
     },
   });
@@ -45,7 +47,7 @@ export async function register(body: RegisterBody) {
 
 export async function login(body: LoginBody) {
   const user = await prisma.user.findUnique({ where: { email: body.email } });
-  if (!user || !(await bcrypt.compare(body.password, user.passwordHash))) {
+  if (!user?.passwordHash || !(await bcrypt.compare(body.password, user.passwordHash))) {
     throw new AppError(401, "invalid_credentials", "Email atau kata sandi salah.");
   }
   return session(user);
@@ -55,6 +57,12 @@ export async function getCurrentUser(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw notFound("Akun tidak ditemukan.");
   return { user: publicUser(user) };
+}
+
+export async function updateProfile(userId: string, data: UpdateProfileBody) {
+  const exists = await prisma.user.findUnique({ where: { id: userId } });
+  if (!exists) throw notFound("Akun tidak ditemukan.");
+  return { user: publicUser(await prisma.user.update({ where: { id: userId }, data })) };
 }
 
 export async function requestPasswordReset(email: string) {
@@ -78,11 +86,11 @@ export async function requestPasswordReset(email: string) {
         },
       });
       if (isMailConfigured()) {
-        sendOtpEmail(user.email, code, OTP_TTL_MINUTES).catch((e: unknown) =>
+        sendOtpEmail(email, code, OTP_TTL_MINUTES).catch((e: unknown) =>
           console.error("[email] OTP gagal dikirim:", e instanceof Error ? e.message : e),
         );
       } else {
-        console.log(`[reset kata sandi] OTP untuk ${user.email}: ${code}`);
+        console.log(`[reset kata sandi] OTP untuk ${email}: ${code}`);
       }
     }
   }

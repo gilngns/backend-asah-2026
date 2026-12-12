@@ -1,0 +1,49 @@
+import { Router } from "express";
+import { requireAdmin, requireAuth } from "../../shared/middleware/auth.js";
+import { createCustomer, listCustomers } from "./admin-customers.service.js";
+import { createStoreOrder, getAdminOrder, listAdminOrders, updateLab, updateStage } from "./admin-orders.service.js";
+import { getSummary } from "./admin-summary.service.js";
+import {
+  createCustomerBody,
+  createStoreOrderBody,
+  listAdminOrdersQuery,
+  listCustomersQuery,
+  summaryQuery,
+  updateLabBody,
+  updateStageBody,
+} from "./admin.schema.js";
+
+export const adminRouter = Router();
+adminRouter.use(requireAuth, requireAdmin);
+
+adminRouter.get("/summary", async (req, res) => {
+  res.json(await getSummary(summaryQuery.parse(req.query)));
+});
+
+adminRouter.get("/orders", async (req, res) => {
+  res.json(await listAdminOrders(listAdminOrdersQuery.parse(req.query)));
+});
+
+adminRouter.post("/orders", async (req, res) => {
+  res.status(201).json(await createStoreOrder(createStoreOrderBody.parse(req.body)));
+});
+
+adminRouter.get("/orders/:id", async (req, res) => {
+  res.json(await getAdminOrder(req.params.id));
+});
+
+adminRouter.patch("/orders/:id/stage", async (req, res) => {
+  res.json(await updateStage(req.params.id, updateStageBody.parse(req.body)));
+});
+
+adminRouter.patch("/orders/:id/lab", async (req, res) => {
+  res.json(await updateLab(req.params.id, updateLabBody.parse(req.body)));
+});
+
+adminRouter.get("/customers", async (req, res) => {
+  res.json(await listCustomers(listCustomersQuery.parse(req.query)));
+});
+
+adminRouter.post("/customers", async (req, res) => {
+  res.status(201).json(await createCustomer(createCustomerBody.parse(req.body)));
+});

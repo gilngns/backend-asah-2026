@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { config } from "./config.js";
 import { errorHandler, notFoundHandler } from "./shared/middleware/error.js";
+import { adminRouter } from "./modules/admin/admin.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { faceMatchRouter } from "./modules/face-match/face-match.routes.js";
 import { framesRouter } from "./modules/frames/frames.routes.js";
@@ -23,6 +24,7 @@ export function createApp() {
 
   app.use("/api/health", healthRouter);
   app.use("/api/auth", authRouter);
+  app.use("/api/admin", adminRouter);
   app.use("/api/frames", framesRouter);
   app.use("/api/lenses", lensesRouter);
   app.use("/api/cart", cartRouter);

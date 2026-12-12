@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Frame, Lens, Order } from "../../generated/prisma/client.js";
+import type { Frame, Lens, Order, Prisma } from "../../generated/prisma/client.js";
 import { config } from "../../config.js";
 import { prisma } from "../../shared/prisma.js";
 import { AppError, badRequest, notFound } from "../../shared/errors.js";
@@ -10,7 +10,7 @@ import type { CreateOrderBody, ORDER_STATUSES } from "./orders.schema.js";
 const include = { frame: true, lens: true } as const;
 const CANCELLABLE: Order["status"][] = ["PENDING_PAYMENT", "PRESCRIPTION_REVIEW"];
 
-type FullOrder = Order & { frame: Frame | null; lens: Lens };
+export type FullOrder = Order & { frame: Frame | null; lens: Lens };
 
 export function lensDiameter(frameWidth: number | null) {
   if (!frameWidth) return null;
@@ -58,20 +58,31 @@ function needsReview(o: Pick<Order, "prescriptionSource" | "prescriptionWarnings
 
 const OUT_OF_STOCK = () => new AppError(409, "out_of_stock", "Maaf, stok frame ini sedang habis.");
 
-function validateOrder(body: CreateOrderBody) {
+async function takeStock(tx: Prisma.TransactionClient, frameId: string) {
+  const { count } = await tx.frame.updateMany({
+    where: { id: frameId, stock: { gt: 0 } },
+    data: { stock: { decrement: 1 } },
+  });
+  if (count === 0) throw OUT_OF_STOCK();
+}
+
+type OrderBody = Omit<CreateOrderBody, "consent">;
+type StoreOrder = { doctor: string | null; adminNote: string | null };
+
+function validateOrder(body: OrderBody, inStore: boolean) {
   const errors = prescriptionErrors(body.prescription);
   const pd = pdErrors(body.pd);
   errors.push(...pd.errors);
   if (body.type === "FRAME_LENS" && !body.frameId) errors.push({ field: "frameId", message: "Pilih frame terlebih dahulu." });
-  if (body.type === "LENS_ONLY" && !body.frameWidth) errors.push({ field: "frameWidth", message: "Isi lebar lensa frame tujuan." });
+  if (body.type === "LENS_ONLY" && !body.frameWidth && !inStore) errors.push({ field: "frameWidth", message: "Isi lebar lensa frame tujuan." });
   if (errors.length) {
     throw new AppError(422, "invalid_request", "Data pesanan belum lengkap atau tidak valid.", { fields: errors });
   }
   return pd.total!;
 }
 
-export async function createOrder(userId: string, body: CreateOrderBody) {
-  const pdTotal = validateOrder(body);
+export async function createOrder(userId: string, body: OrderBody, store?: StoreOrder) {
+  const pdTotal = validateOrder(body, Boolean(store));
 
   const lens = await prisma.lens.findFirst({ where: { id: body.lensId, isActive: true } });
   if (!lens) throw badRequest("Jenis lensa tidak ditemukan.");
@@ -82,8 +93,10 @@ export async function createOrder(userId: string, body: CreateOrderBody) {
       frame = await tx.frame.findFirst({ where: { id: body.frameId, isActive: true } });
       if (!frame) throw badRequest("Frame tidak ditemukan.");
       if (frame.stock <= 0) throw OUT_OF_STOCK();
+      if (store) await takeStock(tx, frame.id);
     }
     const framePrice = frame?.price ?? 0;
+    const shippingCost = store ? 0 : config.shippingCost;
     const width = body.frameWidth ?? (frame ? Number(frame.size.split("-")[0]) || null : null);
 
     return tx.order.create({
@@ -91,7 +104,9 @@ export async function createOrder(userId: string, body: CreateOrderBody) {
         code: orderCode(),
         userId,
         type: body.type,
-        status: "PENDING_PAYMENT",
+        status: store ? "PRESCRIPTION_REVIEW" : "PENDING_PAYMENT",
+        paidAt: store ? new Date() : null,
+        ...store,
         frameId: frame?.id ?? null,
         lensId: lens.id,
         prescription: body.prescription,
@@ -108,8 +123,8 @@ export async function createOrder(userId: string, body: CreateOrderBody) {
         notes: body.notes || null,
         framePrice,
         lensPrice: lens.price,
-        shippingCost: config.shippingCost,
-        total: framePrice + lens.price + config.shippingCost,
+        shippingCost,
+        total: framePrice + lens.price + shippingCost,
       },
       include,
     });
@@ -184,11 +199,7 @@ export async function payOrder(idOrCode: string, user: AuthUser) {
     });
     if (changed.count === 0) throw new AppError(409, "cannot_pay", "Pesanan ini sudah dibayar atau dibatalkan.");
     if (order.frameId) {
-      const stock = await tx.frame.updateMany({
-        where: { id: order.frameId, stock: { gt: 0 } },
-        data: { stock: { decrement: 1 } },
-      });
-      if (stock.count === 0) throw OUT_OF_STOCK();
+      await takeStock(tx, order.frameId);
       await tx.savedFrame.deleteMany({ where: { userId: order.userId, kind: "CART", frameId: order.frameId } });
     }
     return tx.order.findUniqueOrThrow({ where: { id: order.id }, include });

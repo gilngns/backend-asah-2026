@@ -136,9 +136,10 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | Method | Endpoint | Keterangan |
 |---|---|---|
 | GET | `/api/health` | status database & layanan AI |
-| POST | `/api/auth/register` | `{email, password, name?}` → `{user, token}` |
+| POST | `/api/auth/register` | `{email, password, name?, phone?}` → `{user, token}` |
 | POST | `/api/auth/login` | `{email, password}` → `{user, token}` |
 | GET | `/api/auth/me` 🔒 | akun yang sedang masuk |
+| PATCH | `/api/auth/me` 🔒 | `{name?, phone?}`; isi nomor WhatsApp agar toko bisa menghubungi pembeli |
 | POST | `/api/auth/forgot-password` | `{email}`; kirim kode OTP 6 angka ke email |
 | POST | `/api/auth/verify-otp` | `{email, otp}` → `{token, expiresInSeconds}` |
 | POST | `/api/auth/reset-password` | `{token, password}`; `token` dari `verify-otp` |
@@ -161,7 +162,7 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | GET | `/api/orders/:idAtauKode/payment` 🔒 | info pembayaran QRIS simulasi (`amount`, `qrString`, `status` UNPAID/PAID/CANCELLED) |
 | POST | `/api/orders/:idAtauKode/pay` 🔒 | tombol "Sudah bayar" (simulasi): tandai lunas dan kurangi stok frame |
 | POST | `/api/orders/:id/cancel` 🔒 | batalkan (selama belum diproses) |
-| PATCH | `/api/orders/:id/status` 🔒 admin | ubah status |
+| PATCH | `/api/orders/:id/status` 🔒 admin | ubah status mentah; untuk dashboard pakai `/api/admin/orders/:id/stage` |
 | GET | `/api/reviews` | `?frameId=&page=&limit=` → `items` + `summary` (rata-rata, distribusi bintang) |
 | POST | `/api/reviews` 🔒 | `{frameId? / product?, rating 1-5, quote, city?}` |
 
@@ -174,6 +175,55 @@ Semua endpoint mengembalikan daftar terbaru, jadi frontend tidak perlu memanggil
 Satu frame hanya muncul sekali tanpa jumlah, karena satu pesanan berisi satu frame dengan satu resep. Frame otomatis keluar dari keranjang setelah pesanannya dibayar, sedangkan favorit tetap.
 
 Pengunjung yang belum masuk tetap memakai localStorage. Setelah login, kirim isinya ke `/sync` lalu kosongkan localStorage.
+
+### Dashboard admin
+
+Semua endpoint butuh token akun admin: tanpa token 401, akun pembeli 403.
+
+| Method | Endpoint | Halaman | Keterangan |
+|---|---|---|---|
+| GET | `/api/admin/summary` | Beranda | `?from=&to=&chart=7d\|30d\|12m\|all` → `period`, `tasks`, `chart` |
+| GET | `/api/admin/orders` | Pesanan, Validasi, Lab, Data Resep | `?q=&stage=&type=&customerId=&from=&to=&page=&limit=` → `items`, `counts` per tahap, `pagination` |
+| GET | `/api/admin/orders/:idAtauKode` | Detail | satu pesanan |
+| POST | `/api/admin/orders` | Catat Pesanan | pesanan pembeli yang datang ke toko |
+| PATCH | `/api/admin/orders/:idAtauKode/stage` | Pesanan, Validasi, Lab | `{stage, note?, prescription?, pd?}` |
+| PATCH | `/api/admin/orders/:idAtauKode/lab` | Lab | `{table?: 1\|2, step?: 0-4, qc?: [4 boolean]}`, hanya saat `sedang-dibuat` |
+| GET | `/api/admin/customers` | Pelanggan | `?q=&page=&limit=` → `items`, `stats`, `pagination` |
+| POST | `/api/admin/customers` | Pelanggan | `{name, phone}`; 409 bila nomor sudah ada |
+
+Tanggal `from` dan `to` berformat `YYYY-MM-DD` dalam WIB. `limit` maksimal 200.
+
+Objek pesanan admin sama dengan pesanan pembeli, ditambah `stage`, `nextStages`, `customer`, `doctor`, `adminNote`, `revisionNote`, `lab`, dan `readyAt`. Tahap dan `status` yang dilihat pembeli:
+
+| `stage` | `status` | Bisa diubah ke |
+|---|---|---|
+| `menunggu-bayar` | `PENDING_PAYMENT` | `dibatalkan` |
+| `perlu-dicek` | `PRESCRIPTION_REVIEW` | `sedang-dibuat`, `revisi`, `dibatalkan` |
+| `revisi` | `PRESCRIPTION_REVIEW` | `sedang-dibuat`, `perlu-dicek`, `dibatalkan` |
+| `sedang-dibuat` | `PROCESSING` | `siap`, `perlu-dicek`, `revisi`, `dibatalkan` |
+| `siap` | `PROCESSING` | `dikirim`, `selesai`, `sedang-dibuat` |
+| `dikirim` | `SHIPPED` | `selesai`, `siap` |
+| `selesai` | `COMPLETED` | `siap` |
+| `dibatalkan` | `CANCELLED` | - |
+
+- Menyetujui resep: `{ "stage": "sedang-dibuat" }`, boleh sekaligus mengirim `prescription` dan `pd` hasil koreksi. Resep tidak valid ditolak 422 `invalid_prescription`.
+- Meminta revisi: `{ "stage": "revisi", "note": "alasan" }`, alasan wajib. Untuk tahap lain `note` mengisi `adminNote`. Kirim `stage` yang sama untuk mengubah catatan saja.
+- Pembatalan mengembalikan stok frame yang sudah dibayar. Bila dua admin mengubah pesanan bersamaan, yang kedua mendapat 409 `order_changed`.
+
+Contoh mencatat pesanan toko. Untuk pelanggan yang sudah ada, ganti `customer` dengan `customerId`:
+
+```json
+POST /api/admin/orders
+{
+  "type": "FRAME_LENS", "frameId": "kudus-titanium-light", "lensId": "blue_light",
+  "customer": { "name": "Rina Wulandari", "phone": "0812-3456-7890" },
+  "prescription": { "od": { "sph": "-1.00", "cyl": "", "axis": "", "add": "" }, "os": { "sph": "-0.75", "cyl": "", "axis": "", "add": "" } },
+  "pd": { "right": 31, "left": 31 },
+  "doctor": "dr. Sari", "note": ""
+}
+```
+
+Pesanan toko dianggap sudah dibayar di kasir: tanpa ongkir, stok langsung berkurang, dan masuk `perlu-dicek`. Pesanan yang dicatat dengan nama dan nomor tidak disambungkan otomatis ke akun online bernomor sama, karena nomor di akun belum diverifikasi; pakai `customerId` bila admin yakin orangnya sama.
 
 ### Lupa kata sandi (OTP)
 
@@ -334,6 +384,6 @@ Setelah itu setiap push ke `main` yang lolos CI otomatis terpasang di server. De
 
 - Gaya (`style`) dua frame dummy yang belum punya `shape` di frontend (`kudus-titanium-light` → rimless, `kalimaya-honey-demi` → wayfarer) masih tebakan, cek di `prisma/seed.ts`.
 - Pembayaran masih simulasi QRIS (lihat di atas), belum memakai payment gateway.
-- Belum ada: login Google, unggah gambar produk.
+- Belum ada: data karyawan dan pengaturan toko, penyimpanan foto resep untuk admin, login Google, unggah gambar produk.
 - `npm audit` melaporkan celah ReDoS di dependensi CLI Prisma (`effect`), hanya dipakai saat development. Jangan jalankan `npm audit fix --force` (menurunkan Prisma ke v6).
 - Privasi: foto wajah dan resep tidak disimpan backend. Dengan `AI_OCR_ENGINE=auto|groq` foto resep dikirim layanan AI ke Groq; pakai `local` bila toko tidak mengizinkan.
