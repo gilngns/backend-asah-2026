@@ -2,8 +2,8 @@ import { Router } from "express";
 import { config } from "../../config.js";
 import { requireAuth } from "../../shared/middleware/auth.js";
 import { createLimiter } from "../../shared/middleware/rate-limit.js";
-import { forgotPasswordBody, loginBody, registerBody, resetPasswordBody } from "./auth.schema.js";
-import { getCurrentUser, login, register, requestPasswordReset, resetPassword } from "./auth.service.js";
+import { forgotPasswordBody, loginBody, registerBody, resetPasswordBody, verifyOtpBody } from "./auth.schema.js";
+import { getCurrentUser, login, register, requestPasswordReset, resetPassword, verifyResetOtp } from "./auth.service.js";
 
 export const authRouter = Router();
 
@@ -31,6 +31,11 @@ authRouter.get("/me", requireAuth, async (req, res) => {
 authRouter.post("/forgot-password", async (req, res) => {
   const { email } = forgotPasswordBody.parse(req.body);
   res.json(await requestPasswordReset(email));
+});
+
+authRouter.post("/verify-otp", async (req, res) => {
+  const { email, otp } = verifyOtpBody.parse(req.body);
+  res.json(await verifyResetOtp(email, otp));
 });
 
 authRouter.post("/reset-password", async (req, res) => {

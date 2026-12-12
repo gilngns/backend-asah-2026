@@ -45,6 +45,21 @@ model User {
   orders      Order[]
   reviews     Review[]
   resetTokens PasswordResetToken[]
+  resetOtps   PasswordResetOtp[]
+}
+
+model PasswordResetOtp {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model PasswordResetToken {

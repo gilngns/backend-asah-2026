@@ -87,6 +87,8 @@ docker compose down -v
 
 Akun admin (opsional): isi `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` di `.env` sebelum `docker compose up`.
 
+Seed berjalan setiap `docker compose up`, tetapi hanya menambah frame, lensa, dan akun admin yang belum ada. Data yang sudah diubah admin tidak ditimpa.
+
 ## Menjalankan tanpa Docker
 
 1. Buat database `optik` di PostgreSQL (Laragon: HeidiSQL/pgAdmin, atau `createdb -U postgres optik`).
@@ -137,8 +139,9 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | POST | `/api/auth/register` | `{email, password, name?}` → `{user, token}` |
 | POST | `/api/auth/login` | `{email, password}` → `{user, token}` |
 | GET | `/api/auth/me` 🔒 | akun yang sedang masuk |
-| POST | `/api/auth/forgot-password` | `{email}`; link reset dicetak ke log server (belum ada email) |
-| POST | `/api/auth/reset-password` | `{token, password}` |
+| POST | `/api/auth/forgot-password` | `{email}`; kirim kode OTP 6 angka ke email |
+| POST | `/api/auth/verify-otp` | `{email, otp}` → `{token, expiresInSeconds}` |
+| POST | `/api/auth/reset-password` | `{token, password}`; `token` dari `verify-otp` |
 | GET | `/api/frames` | `?q=&category=&material=&faceShape=&minPrice=&maxPrice=&sort=newest\|price_asc\|price_desc\|name&page=&limit=` |
 | GET | `/api/frames/filters` | opsi filter + jumlah produk (sidebar katalog) |
 | GET | `/api/frames/:id` | detail + `rating` + `similar` |
@@ -158,6 +161,16 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | POST | `/api/reviews` 🔒 | `{frameId? / product?, rating 1-5, quote, city?}` |
 
 Bentuk objek frame dan ulasan sama dengan interface `Frame` dan `CustomerReview` di frontend, jadi data dummy bisa langsung diganti.
+
+### Lupa kata sandi (OTP)
+
+1. `POST /api/auth/forgot-password` dengan `{email}`. Jawabannya selalu sama, terdaftar atau tidak.
+2. Pembeli memasukkan 6 angka dari email. `POST /api/auth/verify-otp` dengan `{email, otp}` mengembalikan `token`. Kirim `otp` sebagai teks agar angka 0 di depan tidak hilang.
+3. `POST /api/auth/reset-password` dengan `{token, password}`.
+
+OTP berlaku 10 menit, sekali pakai, dan hangus setelah 5 kali salah. Kirim ulang dibatasi 1 kali per menit dan 5 kali per jam; permintaan yang melewati batas tetap dijawab 200 tanpa mengirim email. `token` berlaku 15 menit.
+
+Pengiriman memakai SMTP: isi `SMTP_USER` dan `SMTP_PASS` di `.env`. Untuk Gmail, `SMTP_PASS` adalah App Password 16 huruf tanpa spasi, bukan kata sandi akun. Bila kosong, OTP dicetak ke log saat development, dan di production `forgot-password` menjawab 503 `email_unavailable`.
 
 ### Face Match
 
@@ -308,6 +321,6 @@ Setelah itu setiap push ke `main` yang lolos CI otomatis terpasang di server. De
 
 - Gaya (`style`) dua frame dummy yang belum punya `shape` di frontend (`kudus-titanium-light` → rimless, `kalimaya-honey-demi` → wayfarer) masih tebakan, cek di `prisma/seed.ts`.
 - Pembayaran masih simulasi QRIS (lihat di atas), belum memakai payment gateway.
-- Belum ada: pengiriman email reset kata sandi, login Google, unggah gambar produk.
+- Belum ada: login Google, unggah gambar produk.
 - `npm audit` melaporkan celah ReDoS di dependensi CLI Prisma (`effect`), hanya dipakai saat development. Jangan jalankan `npm audit fix --force` (menurunkan Prisma ke v6).
 - Privasi: foto wajah dan resep tidak disimpan backend. Dengan `AI_OCR_ENGINE=auto|groq` foto resep dikirim layanan AI ke Groq; pakai `local` bila toko tidak mengizinkan.

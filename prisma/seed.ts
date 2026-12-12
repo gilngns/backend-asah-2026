@@ -102,11 +102,11 @@ async function main() {
       color: f.color ?? null,
       gallery: f.gallery ?? [],
     };
-    await prisma.frame.upsert({ where: { id: f.id }, create: { id: f.id, ...data }, update: data });
+    await prisma.frame.upsert({ where: { id: f.id }, create: { id: f.id, ...data }, update: {} });
   }
 
   for (const l of LENSES) {
-    await prisma.lens.upsert({ where: { id: l.id }, create: l, update: l });
+    await prisma.lens.upsert({ where: { id: l.id }, create: l, update: {} });
   }
 
   if ((await prisma.review.count()) === 0) {
@@ -125,7 +125,7 @@ async function main() {
     });
   }
 
-  const adminEmail = process.env.SEED_ADMIN_EMAIL;
+  const adminEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
   if (adminEmail && adminPassword) {
     await prisma.user.upsert({

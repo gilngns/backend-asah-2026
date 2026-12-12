@@ -279,13 +279,61 @@
                 "forgot-password"
               ]
             },
-            "description": "Belum ada email: link reset dicetak di log server (`docker compose logs api`).",
+            "description": "Mengirim kode OTP 6 angka ke email. Di development tanpa SMTP, kode dicetak di log server.",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verifikasi OTP (kode contoh)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "Ganti `otp` dengan 6 angka dari email. Dengan kode contoh ini hasilnya 400.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"000000\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -327,13 +375,13 @@
                 "reset-password"
               ]
             },
-            "description": "Ganti `token` dengan token dari link di log server. Dengan token contoh ini hasilnya 400.",
+            "description": "Ganti `token` dengan `token` dari respons verifikasi OTP. Dengan token contoh ini hasilnya 400.",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"ganti-dengan-token-dari-log\",\n  \"password\": \"rahasiaBaru123\"\n}",
+              "raw": "{\n  \"token\": \"ganti-dengan-token-dari-verify-otp\",\n  \"password\": \"rahasiaBaru123\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -11,4 +11,9 @@ export type LoginBody = z.infer<typeof loginBody>;
 
 export const forgotPasswordBody = z.object({ email });
 
+export const verifyOtpBody = z.object({
+  email,
+  otp: z.string().trim().regex(/^\d{6}$/, "Kode OTP terdiri dari 6 angka."),
+});
+
 export const resetPasswordBody = z.object({ token: z.string().min(1), password });
