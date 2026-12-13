@@ -252,6 +252,50 @@
           "response": []
         },
         {
+          "name": "Ubah nama dan nomor WhatsApp",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rina Wulandari\",\n  \"phone\": \"0812-3456-7890\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Lupa kata sandi",
           "event": [
             {
@@ -797,6 +841,50 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"type\": \"FRAME_LENS\",\n  \"frameId\": \"{{frameId}}\",\n  \"lensId\": \"photochromic\",\n  \"prescription\": {\n    \"od\": {\n      \"sph\": \"-1.00\",\n      \"cyl\": \"-0.50\",\n      \"axis\": \"175\",\n      \"add\": \"\"\n    },\n    \"os\": {\n      \"sph\": \"-0.75\",\n      \"cyl\": \"-0.75\",\n      \"axis\": \"180\",\n      \"add\": \"\"\n    }\n  },\n  \"prescriptionSource\": \"MANUAL\",\n  \"pd\": {\n    \"total\": 62\n  },\n  \"consent\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pesan frame saja",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"tanpa lensa\", () => pm.expect(pm.response.json().lens).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"FRAME_ONLY\",\n  \"frameId\": \"{{frameId}}\",\n  \"notes\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

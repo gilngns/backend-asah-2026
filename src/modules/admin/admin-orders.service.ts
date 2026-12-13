@@ -38,6 +38,11 @@ const NEXT_STAGES: Record<Stage, Stage[]> = {
   dibatalkan: [],
 };
 
+const NEXT_STAGES_FRAME_ONLY: Partial<Record<Stage, Stage[]>> = { siap: ["dikirim", "selesai", "dibatalkan"] };
+
+const nextStages = (o: Order, stage: Stage) =>
+  (o.type === "FRAME_ONLY" && NEXT_STAGES_FRAME_ONLY[stage]) || NEXT_STAGES[stage];
+
 const LAB_RESET = { labStep: 0, labQc: [false, false, false, false] };
 
 function stageOf(o: Order): Stage {
@@ -62,7 +67,7 @@ function serializeAdminOrder(o: FullOrder & { user: User }) {
   return {
     ...serializeOrder(o),
     stage,
-    nextStages: NEXT_STAGES[stage],
+    nextStages: nextStages(o, stage),
     customer: { id: o.user.id, name: o.user.name ?? o.user.email, phone: o.user.phone, email: o.user.email },
     doctor: o.doctor,
     adminNote: o.adminNote,
@@ -158,9 +163,9 @@ export async function updateStage(idOrCode: string, body: UpdateStageBody) {
   const reviewing = current === "perlu-dicek" || current === "revisi";
   const editsPrescription = Boolean(body.prescription || body.pd);
 
-  if (body.stage !== current && !NEXT_STAGES[current].includes(body.stage)) {
+  if (body.stage !== current && !nextStages(order, current).includes(body.stage)) {
     throw new AppError(409, "invalid_stage", `Pesanan "${current}" tidak bisa diubah ke "${body.stage}".`, {
-      nextStages: NEXT_STAGES[current],
+      nextStages: nextStages(order, current),
     });
   }
   if (editsPrescription && !reviewing) {

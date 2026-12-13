@@ -134,4 +134,34 @@ describe("orders", () => {
       .send({ type: "LENS_ONLY", lensId: "blue_light", prescription: validPrescription, pd: { total: 62 }, frameWidth: 52 });
     expect(r.status).toBe(422);
   });
+
+  it("frame saja: tanpa lensa dan resep, siap setelah dibayar", async () => {
+    const frameId = "arjuna-classic-black";
+    const find = () => prisma.frame.findUniqueOrThrow({ where: { id: frameId } });
+    const before = await find();
+    const post = (body: object) => request(ctx.app).post("/api/orders").set(auth).send(body);
+
+    const r = await post({ type: "FRAME_ONLY", frameId });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({
+      type: "FRAME_ONLY",
+      status: "PENDING_PAYMENT",
+      frame: { id: frameId },
+      lens: null,
+      prescription: null,
+      pd: { right: null, left: null, total: null },
+      price: { frame: before.price, lens: 0, shipping: 20000, total: before.price + 20000 },
+    });
+    const paid = await request(ctx.app).post(`/api/orders/${r.body.id}/pay`).set(auth);
+    expect(paid.body.status).toBe("PROCESSING");
+    expect((await find()).stock).toBe(before.stock - 1);
+    expect((await request(ctx.app).get("/api/orders").set(auth)).status).toBe(200);
+
+    expect((await post({ type: "FRAME_ONLY" })).body.error.details.fields[0].field).toBe("frameId");
+    const incomplete = await post({ type: "FRAME_LENS", frameId });
+    expect(incomplete.status).toBe(422);
+    expect(incomplete.body.error.details.fields.map((f: { field: string }) => f.field)).toEqual(
+      expect.arrayContaining(["lensId", "prescription", "pd", "consent"]),
+    );
+  });
 });

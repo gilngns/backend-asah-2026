@@ -4,13 +4,13 @@ import { config } from "../../config.js";
 import { prisma } from "../../shared/prisma.js";
 import { AppError, badRequest, notFound } from "../../shared/errors.js";
 import type { AuthUser } from "../../shared/middleware/auth.js";
-import { pdErrors, prescriptionErrors } from "../prescriptions/prescriptions.schema.js";
+import { pdErrors, prescriptionErrors, type FieldError } from "../prescriptions/prescriptions.schema.js";
 import type { CreateOrderBody, ORDER_STATUSES } from "./orders.schema.js";
 
 const include = { frame: true, lens: true } as const;
 const CANCELLABLE: Order["status"][] = ["PENDING_PAYMENT", "PRESCRIPTION_REVIEW"];
 
-export type FullOrder = Order & { frame: Frame | null; lens: Lens };
+export type FullOrder = Order & { frame: Frame | null; lens: Lens | null };
 
 export function lensDiameter(frameWidth: number | null) {
   if (!frameWidth) return null;
@@ -34,7 +34,7 @@ export function serializeOrder(o: FullOrder) {
     status: o.status,
     createdAt: o.createdAt,
     frame: o.frame && { id: o.frame.id, name: o.frame.name, image: o.frame.image, size: o.frame.size },
-    lens: { id: o.lens.id, name: o.lens.name },
+    lens: o.lens && { id: o.lens.id, name: o.lens.name },
     prescription: o.prescription,
     prescriptionSource: o.prescriptionSource,
     prescriptionWarnings: o.prescriptionWarnings,
@@ -66,36 +66,57 @@ async function takeStock(tx: Prisma.TransactionClient, frameId: string) {
   if (count === 0) throw OUT_OF_STOCK();
 }
 
-type OrderBody = Omit<CreateOrderBody, "consent">;
 type StoreOrder = { doctor: string | null; adminNote: string | null };
 
-function validateOrder(body: OrderBody, inStore: boolean) {
-  const errors = prescriptionErrors(body.prescription);
-  const pd = pdErrors(body.pd);
-  errors.push(...pd.errors);
-  if (body.type === "FRAME_LENS" && !body.frameId) errors.push({ field: "frameId", message: "Pilih frame terlebih dahulu." });
+function validateOrder(body: CreateOrderBody, inStore: boolean) {
+  const errors: FieldError[] = [];
+  if (body.type !== "LENS_ONLY" && !body.frameId) errors.push({ field: "frameId", message: "Pilih frame terlebih dahulu." });
+
+  let lensData = null;
+  if (body.type !== "FRAME_ONLY") {
+    const pd = body.pd ?? { right: null, left: null, total: null };
+    const checked = pdErrors(pd);
+    errors.push(...checked.errors);
+    if (body.prescription) errors.push(...prescriptionErrors(body.prescription));
+    else errors.push({ field: "prescription", message: "Isi ukuran resep terlebih dahulu." });
+    if (!body.lensId) errors.push({ field: "lensId", message: "Pilih jenis lensa terlebih dahulu." });
+    if (!inStore && !body.consent) {
+      errors.push({ field: "consent", message: "Centang persetujuan bahwa data resep sudah benar." });
+    }
+    lensData = {
+      lensId: body.lensId,
+      prescription: body.prescription,
+      prescriptionSource: body.prescriptionSource,
+      prescriptionWarnings: body.prescriptionWarnings,
+      pdRight: pd.right,
+      pdLeft: pd.left,
+      pdTotal: checked.total,
+    };
+  }
   if (body.type === "LENS_ONLY" && !body.frameWidth && !inStore) errors.push({ field: "frameWidth", message: "Isi lebar lensa frame tujuan." });
   if (errors.length) {
     throw new AppError(422, "invalid_request", "Data pesanan belum lengkap atau tidak valid.", { fields: errors });
   }
-  return pd.total!;
+  return lensData;
 }
 
-export async function createOrder(userId: string, body: OrderBody, store?: StoreOrder) {
-  const pdTotal = validateOrder(body, Boolean(store));
+export async function createOrder(userId: string, body: CreateOrderBody, store?: StoreOrder) {
+  const lensData = validateOrder(body, Boolean(store));
+  const frameOnly = body.type === "FRAME_ONLY";
 
-  const lens = await prisma.lens.findFirst({ where: { id: body.lensId, isActive: true } });
-  if (!lens) throw badRequest("Jenis lensa tidak ditemukan.");
+  const lens = lensData && (await prisma.lens.findFirst({ where: { id: lensData.lensId, isActive: true } }));
+  if (lensData && !lens) throw badRequest("Jenis lensa tidak ditemukan.");
 
   const order = await prisma.$transaction(async (tx) => {
     let frame: Frame | null = null;
-    if (body.type === "FRAME_LENS") {
+    if (body.type !== "LENS_ONLY") {
       frame = await tx.frame.findFirst({ where: { id: body.frameId, isActive: true } });
       if (!frame) throw badRequest("Frame tidak ditemukan.");
       if (frame.stock <= 0) throw OUT_OF_STOCK();
       if (store) await takeStock(tx, frame.id);
     }
     const framePrice = frame?.price ?? 0;
+    const lensPrice = lens?.price ?? 0;
     const shippingCost = store ? 0 : config.shippingCost;
     const width = body.frameWidth ?? (frame ? Number(frame.size.split("-")[0]) || null : null);
 
@@ -104,27 +125,22 @@ export async function createOrder(userId: string, body: OrderBody, store?: Store
         code: orderCode(),
         userId,
         type: body.type,
-        status: store ? "PRESCRIPTION_REVIEW" : "PENDING_PAYMENT",
+        status: !store ? "PENDING_PAYMENT" : frameOnly ? "PROCESSING" : "PRESCRIPTION_REVIEW",
         paidAt: store ? new Date() : null,
+        readyAt: store && frameOnly ? new Date() : null,
         ...store,
+        ...lensData,
         frameId: frame?.id ?? null,
-        lensId: lens.id,
-        prescription: body.prescription,
-        prescriptionSource: body.prescriptionSource,
-        prescriptionWarnings: body.prescriptionWarnings,
-        pdRight: body.pd.right,
-        pdLeft: body.pd.left,
-        pdTotal,
         frameWidth: width,
         bridgeWidth: body.bridgeWidth,
         frameHeight: body.frameHeight,
         frameType: body.frameType,
-        lensDiameter: lensDiameter(width),
+        lensDiameter: frameOnly ? null : lensDiameter(width),
         notes: body.notes || null,
         framePrice,
-        lensPrice: lens.price,
+        lensPrice,
         shippingCost,
-        total: framePrice + lens.price + shippingCost,
+        total: framePrice + lensPrice + shippingCost,
       },
       include,
     });
@@ -195,7 +211,11 @@ export async function payOrder(idOrCode: string, user: AuthUser) {
   const updated = await prisma.$transaction(async (tx) => {
     const changed = await tx.order.updateMany({
       where: { id: order.id, status: "PENDING_PAYMENT" },
-      data: { status: needsReview(order) ? "PRESCRIPTION_REVIEW" : "PROCESSING", paidAt: new Date() },
+      data: {
+        status: needsReview(order) ? "PRESCRIPTION_REVIEW" : "PROCESSING",
+        paidAt: new Date(),
+        readyAt: order.type === "FRAME_ONLY" ? new Date() : null,
+      },
     });
     if (changed.count === 0) throw new AppError(409, "cannot_pay", "Pesanan ini sudah dibayar atau dibatalkan.");
     if (order.frameId) {

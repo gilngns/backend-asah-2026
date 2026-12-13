@@ -19,24 +19,26 @@ export const ORDER_STATUSES = [
   "CANCELLED",
 ] as const;
 
+export const ORDER_TYPES = ["LENS_ONLY", "FRAME_LENS", "FRAME_ONLY"] as const;
+
 export const createOrderBody = z.object({
-  type: z.enum(["LENS_ONLY", "FRAME_LENS"]),
+  type: z.enum(ORDER_TYPES),
   frameId: z.string().optional(),
-  lensId: z.string().min(1),
-  prescription: prescriptionSchema,
+  lensId: z.string().optional(),
+  prescription: prescriptionSchema.optional(),
   prescriptionSource: z.enum(["MANUAL", "OCR"]).default("MANUAL"),
   prescriptionWarnings: z.array(z.string()).max(20).default([]),
   pd: z.object({
     right: optionalNumber.default(null),
     left: optionalNumber.default(null),
     total: optionalNumber.default(null),
-  }),
+  }).optional(),
   frameWidth: optionalInt.default(null),
   bridgeWidth: optionalInt.default(null),
   frameHeight: optionalInt.default(null),
   frameType: z.enum(["full_rim", "semi_rimless", "rimless"]).nullable().default(null),
   notes: z.string().trim().max(500).optional(),
-  consent: z.literal(true, { error: "Centang persetujuan bahwa data resep sudah benar." }),
+  consent: z.boolean().optional(),
 });
 export type CreateOrderBody = z.infer<typeof createOrderBody>;
 

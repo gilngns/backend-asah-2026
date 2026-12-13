@@ -106,6 +106,19 @@ describe("admin", () => {
     expect((await storeOrder({ customer: { name: "A", phone: "123" } })).status).toBe(422);
   });
 
+  it("frame saja di toko langsung siap, tidak masuk lab, bisa dibatalkan", async () => {
+    const before = await stock();
+    const customer = { name: `Tono ${tag}`, phone: `0815${tag}` };
+    const r = await post("/orders", { type: "FRAME_ONLY", frameId: FRAME, customer });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ stage: "siap", lens: null, nextStages: ["dikirim", "selesai", "dibatalkan"] });
+    expect((await stage(r.body.id, { stage: "sedang-dibuat" })).body.error.code).toBe("invalid_stage");
+    expect(await stock()).toBe(before - 1);
+    expect((await get(`/orders?q=${customer.phone}&type=FRAME_ONLY`)).body.items).toHaveLength(1);
+    expect((await stage(r.body.id, { stage: "dibatalkan" })).body.stage).toBe("dibatalkan");
+    expect(await stock()).toBe(before);
+  });
+
   it("cari dan saring pesanan", async () => {
     const byName = await get(`/orders?q=${encodeURIComponent(`rina ${tag}`)}`);
     expect(byName.body.pagination.total).toBe(3);

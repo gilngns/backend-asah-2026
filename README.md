@@ -182,7 +182,7 @@ Semua endpoint butuh token akun admin: tanpa token 401, akun pembeli 403.
 
 | Method | Endpoint | Halaman | Keterangan |
 |---|---|---|---|
-| GET | `/api/admin/summary` | Beranda | `?from=&to=&chart=7d\|30d\|12m\|all` → `period`, `tasks`, `chart` |
+| GET | `/api/admin/summary` | Beranda | `?from=&to=&chart=7d\|30d\|12m\|all` → `period`, `tasks`, `chart` (`frameLens`, `lensOnly`, `frameOnly`, `revenue`) |
 | GET | `/api/admin/orders` | Pesanan, Validasi, Lab, Data Resep | `?q=&stage=&type=&customerId=&from=&to=&page=&limit=` → `items`, `counts` per tahap, `pagination` |
 | GET | `/api/admin/orders/:idAtauKode` | Detail | satu pesanan |
 | POST | `/api/admin/orders` | Catat Pesanan | pesanan pembeli yang datang ke toko |
@@ -293,7 +293,24 @@ POST /api/orders
 }
 ```
 
-Untuk frame + lensa, pakai `"type": "FRAME_LENS"` dan tambahkan `"frameId"`. PD boleh dikirim sebagai `{ "total": 62 }`. Bila resep diisi dari foto, kirim `"prescriptionSource": "OCR"` beserta `"prescriptionWarnings"` dari hasil OCR.
+Ada tiga jenis checkout:
+
+| `type` | Isi | Wajib |
+|---|---|---|
+| `LENS_ONLY` | lensa saja | `lensId`, `prescription`, `pd`, `frameWidth`, `consent` |
+| `FRAME_LENS` | frame + lensa | `frameId`, `lensId`, `prescription`, `pd`, `consent` |
+| `FRAME_ONLY` | frame saja | `frameId` |
+
+Contoh frame saja:
+
+```json
+POST /api/orders
+{ "type": "FRAME_ONLY", "frameId": "kudus-titanium-light", "notes": "" }
+```
+
+Pada respons `FRAME_ONLY`, `lens` dan `prescription` bernilai `null`, dan `pd` berisi `null` semua. Ongkir tetap dihitung. Setelah dibayar statusnya `PROCESSING` tanpa melewati pengecekan resep, dan di dashboard admin langsung masuk tahap `siap` (bisa ke `dikirim`, `selesai`, atau `dibatalkan`).
+
+PD boleh dikirim sebagai `{ "total": 62 }`. Bila resep diisi dari foto, kirim `"prescriptionSource": "OCR"` beserta `"prescriptionWarnings"` dari hasil OCR.
 
 Server memvalidasi resep dengan aturan yang sama seperti layanan AI (kelipatan 0,25, aksis wajib bila ada silinder, PD 45-80 mm) serta menghitung diameter lensa dan total harga. Stok frame baru dikurangi saat pesanan dibayar. Pesanan dari OCR yang masih punya peringatan masuk `PRESCRIPTION_REVIEW` setelah dibayar agar dicek optik dulu.
 

@@ -7,7 +7,7 @@ const WIB_OFFSET_MS = 7 * 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const FORMAT = { day: "YYYY-MM-DD", month: "YYYY-MM", year: "YYYY" } as const;
 
-type Bucket = { key: string; frameLens: number; lensOnly: number; revenue: number };
+type Bucket = { key: string; frameLens: number; lensOnly: number; frameOnly: number; revenue: number };
 
 function chartKeys(range: SummaryQuery["chart"], firstYear: number): { unit: keyof typeof FORMAT; keys: string[] } {
   const now = new Date(Date.now() + WIB_OFFSET_MS);
@@ -37,6 +37,7 @@ async function chart(range: SummaryQuery["chart"]): Promise<Bucket[]> {
     SELECT key,
            (COUNT(*) FILTER (WHERE type = 'FRAME_LENS'))::int AS "frameLens",
            (COUNT(*) FILTER (WHERE type = 'LENS_ONLY'))::int AS "lensOnly",
+           (COUNT(*) FILTER (WHERE type = 'FRAME_ONLY'))::int AS "frameOnly",
            SUM(total)::float8 AS revenue
     FROM (
       SELECT to_char("createdAt" + interval '7 hours', ${FORMAT[unit]}) AS key, type, total
@@ -46,7 +47,7 @@ async function chart(range: SummaryQuery["chart"]): Promise<Bucket[]> {
     WHERE key >= ${keys[0]!}
     GROUP BY key`);
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  return keys.map((key) => byKey.get(key) ?? { key, frameLens: 0, lensOnly: 0, revenue: 0 });
+  return keys.map((key) => byKey.get(key) ?? { key, frameLens: 0, lensOnly: 0, frameOnly: 0, revenue: 0 });
 }
 
 export async function getSummary(q: SummaryQuery) {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { phone } from "../auth/auth.schema.js";
-import { createOrderBody } from "../orders/orders.schema.js";
+import { createOrderBody, ORDER_TYPES } from "../orders/orders.schema.js";
 import { prescriptionSchema } from "../prescriptions/prescriptions.schema.js";
 
 export const STAGES = [
@@ -31,7 +31,7 @@ const name = z.string().trim().min(1, "Nama wajib diisi.").max(100);
 export const listAdminOrdersQuery = z.object({
   q: search,
   stage: z.enum(STAGES).optional(),
-  type: z.enum(["LENS_ONLY", "FRAME_LENS"]).optional(),
+  type: z.enum(ORDER_TYPES).optional(),
   customerId: z.string().optional(),
   ...period,
   ...paging,
@@ -50,7 +50,7 @@ export const updateStageBody = z.object({
   stage: z.enum(STAGES),
   note: note.optional(),
   prescription: prescriptionSchema.optional(),
-  pd: createOrderBody.shape.pd.optional(),
+  pd: createOrderBody.shape.pd,
 });
 export type UpdateStageBody = z.infer<typeof updateStageBody>;
 
