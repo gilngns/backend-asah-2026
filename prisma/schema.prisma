@@ -207,3 +207,11 @@ model Review {
   @@index([frameId])
   @@index([createdAt])
 }
+
+model Image {
+  id        String   @id @default(cuid())
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+}

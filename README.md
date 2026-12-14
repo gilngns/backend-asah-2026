@@ -146,7 +146,8 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | GET | `/api/frames` | `?q=&category=&material=&faceShape=&minPrice=&maxPrice=&sort=newest\|price_asc\|price_desc\|name&page=&limit=` |
 | GET | `/api/frames/filters` | opsi filter + jumlah produk (sidebar katalog) |
 | GET | `/api/frames/:id` | detail + `rating` + `similar` |
-| POST/PATCH | `/api/frames`, `/api/frames/:id` 🔒 admin | kelola katalog |
+| POST/PATCH | `/api/frames`, `/api/frames/:id` 🔒 admin | versi lama; untuk dashboard pakai `/api/admin/frames` |
+| GET | `/api/images/:id` | foto hasil unggahan admin |
 | GET | `/api/lenses` | jenis lensa (`price` = tambahan saat checkout, `startingPrice` = harga di halaman /lensa) |
 | POST | `/api/face-match` | multipart `image`, `?explain=true` → bentuk wajah + gaya + frame katalog |
 | POST | `/api/face-match/recommend` | `{shape: "Bulat"}` saat pembeli memilih bentuk sendiri |
@@ -190,6 +191,32 @@ Semua endpoint butuh token akun admin: tanpa token 401, akun pembeli 403.
 | PATCH | `/api/admin/orders/:idAtauKode/lab` | Lab | `{table?: 1\|2, step?: 0-4, qc?: [4 boolean]}`, hanya saat `sedang-dibuat` |
 | GET | `/api/admin/customers` | Pelanggan | `?q=&page=&limit=` → `items`, `stats`, `pagination` |
 | POST | `/api/admin/customers` | Pelanggan | `{name, phone}`; 409 bila nomor sudah ada |
+| GET | `/api/admin/frames` | Katalog | `?q=&status=all\|active\|inactive\|low_stock\|out_of_stock&category=&sort=newest\|name\|price_asc\|price_desc\|stock_asc&page=&limit=` → `items`, `counts` per status, `pagination` |
+| GET | `/api/admin/frames/options` | Form katalog | isi dropdown: `categories`, `materials`, `faceShapes`, `styles` |
+| GET | `/api/admin/frames/:id` | Form katalog | satu frame, termasuk yang disembunyikan |
+| POST | `/api/admin/frames` | Form katalog | tambah frame |
+| PATCH | `/api/admin/frames/:id` | Form katalog | ubah kolom yang dikirim saja; `{isActive: false}` menyembunyikan, `{stock: 5}` mengubah stok |
+| DELETE | `/api/admin/frames/:id` | Katalog | → `{id, result, message}` |
+| POST | `/api/admin/images` | Form katalog | multipart `image` (JPG, PNG, WEBP, maks 8 MB) → `{id, mimeType, size, url}` |
+
+**Katalog.** Objek frame admin sama dengan frame di katalog, ditambah `stock`, `isActive`, `createdAt`, dan `updatedAt`. Stok dianggap menipis bila tersisa 1 sampai 3.
+
+Menambah frame: unggah foto dulu lewat `/api/admin/images`, lalu pakai `url` hasilnya sebagai `image` atau `gallery[].src`.
+
+```json
+POST /api/admin/frames
+{
+  "name": "Merapi Round Silver", "description": "Frame bulat ringan", "category": "Kacamata Baca", "material": "Titanium Murni",
+  "faceShapes": ["Oval", "Persegi"], "size": "50-20-142", "price": 450000, "stock": 10, "style": "round",
+  "image": "https://api.optikabc.my.id/api/images/ID_GAMBAR",
+  "gallery": [{ "label": "Tampak depan", "src": "https://api.optikabc.my.id/api/images/ID_GAMBAR" }],
+  "weight": "18 g", "shape": "Round", "color": "Perak"
+}
+```
+
+`id` dibuat otomatis dari nama. `style` dipakai rekomendasi Face Match, jadi pilih dari `options`. Data yang tidak valid ditolak 422 dengan pesan per kolom di `details.fields`.
+
+Menghapus frame yang punya riwayat pesanan atau ulasan akan menyembunyikannya (`result: "archived"`) supaya riwayat tetap utuh; selain itu frame dihapus permanen (`result: "deleted"`). Tampilkan kembali dengan `PATCH {"isActive": true}`.
 
 Tanggal `from` dan `to` berformat `YYYY-MM-DD` dalam WIB. `limit` maksimal 200.
 

@@ -69,3 +69,13 @@ export type CreateCustomerBody = z.infer<typeof createCustomerBody>;
 
 export const summaryQuery = z.object({ ...period, chart: z.enum(["7d", "30d", "12m", "all"]).default("7d") });
 export type SummaryQuery = z.infer<typeof summaryQuery>;
+
+export const listAdminFramesQuery = z.object({
+  q: z.string().trim().optional(),
+  status: z.enum(["all", "active", "inactive", "low_stock", "out_of_stock"]).default("all"),
+  category: z.string().trim().optional(),
+  sort: z.enum(["newest", "name", "price_asc", "price_desc", "stock_asc"]).default("newest"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type ListAdminFramesQuery = z.infer<typeof listAdminFramesQuery>;

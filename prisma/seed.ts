@@ -86,23 +86,25 @@ function load<T>(name: string): T {
 
 async function main() {
   const frames = load<SeedFrame[]>("frames.json");
-  for (const f of frames) {
-    const data = {
-      name: f.name,
-      description: f.description,
-      category: f.category,
-      material: f.material,
-      faceShapes: f.faceShapes,
-      size: f.size,
-      price: f.price,
-      image: f.image,
-      weight: f.weight ?? null,
-      shape: f.shape ?? null,
-      style: STYLE_BY_ID[f.id] ?? "rectangle",
-      color: f.color ?? null,
-      gallery: f.gallery ?? [],
-    };
-    await prisma.frame.upsert({ where: { id: f.id }, create: { id: f.id, ...data }, update: {} });
+  if ((await prisma.frame.count()) === 0) {
+    for (const f of frames) {
+      const data = {
+        name: f.name,
+        description: f.description,
+        category: f.category,
+        material: f.material,
+        faceShapes: f.faceShapes,
+        size: f.size,
+        price: f.price,
+        image: f.image,
+        weight: f.weight ?? null,
+        shape: f.shape ?? null,
+        style: STYLE_BY_ID[f.id] ?? "rectangle",
+        color: f.color ?? null,
+        gallery: f.gallery ?? [],
+      };
+      await prisma.frame.create({ data: { id: f.id, ...data } });
+    }
   }
 
   for (const l of LENSES) {
@@ -111,7 +113,8 @@ async function main() {
 
   if ((await prisma.review.count()) === 0) {
     const reviews = load<SeedReview[]>("reviews.json");
-    const byName = new Map(frames.map((f) => [f.name.toLowerCase(), f.id]));
+    const saved = await prisma.frame.findMany({ select: { id: true, name: true } });
+    const byName = new Map(saved.map((f) => [f.name.toLowerCase(), f.id]));
     await prisma.review.createMany({
       data: reviews.map((r) => ({
         name: r.name,
@@ -135,7 +138,7 @@ async function main() {
     });
   }
 
-  console.log(`Seed selesai: ${frames.length} frame, ${LENSES.length} lensa.`);
+  console.log(`Seed selesai: ${await prisma.frame.count()} frame, ${await prisma.lens.count()} lensa.`);
 }
 
 main()

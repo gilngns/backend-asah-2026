@@ -33,6 +33,7 @@ const storeOrder = (extra: object = {}) =>
 beforeAll(async () => {
   const { prisma } = await import("../../shared/prisma.js");
   const { signToken } = await import("../../shared/middleware/auth.js");
+  await prisma.frame.update({ where: { id: FRAME }, data: { stock: 20 } });
   const user = await prisma.user.create({ data: { email: `admin-${tag}@contoh.id`, role: "ADMIN" } });
   admin = { Authorization: `Bearer ${signToken({ id: user.id, role: "ADMIN" })}` };
   buyer = await registerUser(ctx.app, "pembeli");

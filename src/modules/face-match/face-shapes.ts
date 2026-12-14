@@ -8,6 +8,7 @@ export const SHAPE_LABEL: Record<AiShape, string> = {
   Round: "Bulat",
   Square: "Persegi",
 };
+export const SHAPE_LABELS = AI_SHAPES.map((s) => SHAPE_LABEL[s]);
 
 const FROM_LABEL: Record<string, AiShape> = Object.fromEntries(
   Object.entries(SHAPE_LABEL).map(([en, id]) => [id.toLowerCase(), en as AiShape]),

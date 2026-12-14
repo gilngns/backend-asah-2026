@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAdmin, requireAuth } from "../../shared/middleware/auth.js";
 import { createFrameBody, listFramesQuery, updateFrameBody } from "./frames.schema.js";
-import { createFrame, getFrameDetail, getFrameFilters, listFrames, updateFrame } from "./frames.service.js";
+import { createFrame, getFrameDetail, getFrameFilters, listFrames, serializeFrame, updateFrame } from "./frames.service.js";
 
 export const framesRouter = Router();
 
@@ -18,9 +18,9 @@ framesRouter.get("/:id", async (req, res) => {
 });
 
 framesRouter.post("/", requireAuth, requireAdmin, async (req, res) => {
-  res.status(201).json(await createFrame(createFrameBody.parse(req.body)));
+  res.status(201).json(serializeFrame(await createFrame(createFrameBody.parse(req.body))));
 });
 
 framesRouter.patch("/:id", requireAuth, requireAdmin, async (req, res) => {
-  res.json(await updateFrame(req.params.id, updateFrameBody.parse(req.body)));
+  res.json(serializeFrame(await updateFrame(req.params.id, updateFrameBody.parse(req.body))));
 });

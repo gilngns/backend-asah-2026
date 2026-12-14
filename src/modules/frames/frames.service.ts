@@ -1,6 +1,6 @@
-import type { Frame, Prisma } from "../../generated/prisma/client.js";
+import { Prisma, type Frame } from "../../generated/prisma/client.js";
 import { prisma } from "../../shared/prisma.js";
-import { notFound } from "../../shared/errors.js";
+import { conflict, notFound } from "../../shared/errors.js";
 import { pageInfo } from "../../shared/query.js";
 import type { CreateFrameBody, ListFramesQuery, UpdateFrameBody } from "./frames.schema.js";
 
@@ -105,14 +105,38 @@ export async function getFrameDetail(id: string) {
   };
 }
 
-export async function createFrame(data: CreateFrameBody) {
-  return serializeFrame(await prisma.frame.create({ data }));
+async function availableId(name: string) {
+  const base =
+    name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 70)
+      .replace(/-+$/, "") || "frame";
+  const rows = await prisma.frame.findMany({ where: { id: { startsWith: base } }, select: { id: true } });
+  const used = new Set([...rows.map((r) => r.id), "filters", "options"]);
+  let id = base;
+  for (let n = 2; used.has(id); n += 1) id = `${base}-${n}`;
+  return id;
 }
 
-export async function updateFrame(id: string, data: UpdateFrameBody) {
+export async function createFrame({ id, ...data }: CreateFrameBody): Promise<Frame> {
+  try {
+    return await prisma.frame.create({ data: { ...data, id: id ?? (await availableId(data.name)) } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      throw conflict("Kode frame ini sudah dipakai. Gunakan kode lain.");
+    }
+    throw e;
+  }
+}
+
+export async function updateFrame(id: string, data: UpdateFrameBody): Promise<Frame> {
   const exists = await prisma.frame.findUnique({ where: { id } });
   if (!exists) throw notFound("Frame tidak ditemukan.");
-  return serializeFrame(await prisma.frame.update({ where: { id }, data }));
+  return prisma.frame.update({ where: { id }, data });
 }
 
 export async function listActiveFrames() {
