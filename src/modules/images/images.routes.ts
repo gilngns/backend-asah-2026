@@ -8,6 +8,7 @@ imagesRouter.get("/:id", async (req, res) => {
   res.set({
     "Content-Type": image.mimeType,
     "Cache-Control": "public, max-age=31536000, immutable",
+    "Access-Control-Allow-Origin": "*",
     "Cross-Origin-Resource-Policy": "cross-origin",
   });
   res.send(Buffer.from(image.data));

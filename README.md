@@ -198,6 +198,7 @@ Semua endpoint butuh token akun admin: tanpa token 401, akun pembeli 403.
 | PATCH | `/api/admin/frames/:id` | Form katalog | ubah kolom yang dikirim saja; `{isActive: false}` menyembunyikan, `{stock: 5}` mengubah stok |
 | DELETE | `/api/admin/frames/:id` | Katalog | → `{id, result, message}` |
 | POST | `/api/admin/images` | Form katalog | multipart `image` (JPG, PNG, WEBP, maks 8 MB) → `{id, mimeType, size, url}` |
+| POST | `/api/admin/images/try-on` | Form katalog, tombol Generate Asset | multipart `image` foto tampak depan → PNG transparan tersimpan, `{id, mimeType, size, url}` |
 
 **Katalog.** Objek frame admin sama dengan frame di katalog, ditambah `stock`, `isActive`, `createdAt`, dan `updatedAt`. Stok dianggap menipis bila tersisa 1 sampai 3.
 
@@ -215,6 +216,10 @@ POST /api/admin/frames
 ```
 
 `id` dibuat otomatis dari nama. `style` dipakai rekomendasi Face Match, jadi pilih dari `options`. Data yang tidak valid ditolak 422 dengan pesan per kolom di `details.fields`.
+
+**Aset Virtual Try-On.** Kirim foto tampak depan ke `/api/admin/images/try-on`, tampilkan `url` hasilnya sebagai pratinjau, lalu simpan ke frame sebagai `tryOnAsset`. Kirim `tryOnAsset: null` untuk melepasnya. Di katalog, `tryOnAsset` hanya muncul pada frame yang sudah punya aset.
+
+Foto harus tepat dari depan, di latar polos yang warnanya berbeda dari frame, dengan ruang kosong di sekelilingnya. Foto yang tidak cocok ditolak 400 `invalid_image`; tampilkan `message`-nya ke admin. `details.reason` berisi `background_not_plain`, `frame_not_found`, `frame_too_small`, `frame_cropped`, atau `not_front_view`.
 
 Menghapus frame yang punya riwayat pesanan atau ulasan akan menyembunyikannya (`result: "archived"`) supaya riwayat tetap utuh; selain itu frame dihapus permanen (`result: "deleted"`). Tampilkan kembali dengan `PATCH {"isActive": true}`.
 

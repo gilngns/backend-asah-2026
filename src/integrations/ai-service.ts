@@ -48,7 +48,7 @@ export type PrescriptionResult = {
 
 export type UploadedImage = { buffer: Buffer; mimetype: string; originalname: string };
 
-async function call<T>(path: string, init: RequestInit): Promise<T> {
+async function send(path: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(config.aiServiceUrl + path, { ...init, signal: AbortSignal.timeout(config.aiTimeoutMs) });
@@ -59,9 +59,9 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
       : new AppError(503, "ai_unavailable", "Layanan AI sedang tidak bisa dihubungi. Coba lagi nanti.");
   }
 
-  const body = await res.json().catch(() => null);
-  if (res.ok) return body as T;
+  if (res.ok) return res;
 
+  const body = await res.json().catch(() => null);
   const err = body?.error;
   if (err?.code && res.status < 500) throw new AppError(res.status, err.code, err.message, err.details ?? {});
   if (err?.code === "ai_unavailable" || err?.code === "ai_timeout") {
@@ -69,6 +69,11 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
   }
   console.error(`Layanan AI ${path} -> ${res.status}`, err?.code ?? "");
   throw new AppError(502, "ai_error", "Layanan AI mengalami gangguan. Coba lagi.");
+}
+
+async function call<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await send(path, init);
+  return (await res.json().catch(() => null)) as T;
 }
 
 function imageForm(file: UploadedImage): FormData {
@@ -92,4 +97,9 @@ export const ai = {
 
   prescriptionOcr: (file: UploadedImage, engine = config.aiOcrEngine) =>
     call<PrescriptionResult>(`/v1/prescriptions/ocr?engine=${engine}`, { method: "POST", body: imageForm(file) }),
+
+  tryOnAsset: async (file: UploadedImage) => {
+    const res = await send("/v1/try-on/asset", { method: "POST", body: imageForm(file) });
+    return Buffer.from(await res.arrayBuffer());
+  },
 };

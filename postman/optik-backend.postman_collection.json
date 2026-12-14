@@ -78,6 +78,10 @@
     {
       "key": "catalogFrameId",
       "value": ""
+    },
+    {
+      "key": "tryOnAssetUrl",
+      "value": "https://contoh.id/frame.png"
     }
   ],
   "item": [
@@ -2374,6 +2378,48 @@
           "response": []
         },
         {
+          "name": "Buat aset try-on (pilih foto tampak depan)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"tryOnAssetUrl\", pm.response.json().url);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/images/try-on",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "images",
+                "try-on"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Tambah frame",
           "event": [
             {
@@ -2533,6 +2579,51 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"price\": 425000,\n  \"stock\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pasang aset try-on",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/frames/{{catalogFrameId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "frames",
+                "{{catalogFrameId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tryOnAsset\": \"{{tryOnAssetUrl}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

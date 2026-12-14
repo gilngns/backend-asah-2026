@@ -1,3 +1,4 @@
+import { ai, type UploadedImage } from "../../integrations/ai-service.js";
 import { prisma } from "../../shared/prisma.js";
 import { AppError, notFound } from "../../shared/errors.js";
 
@@ -17,6 +18,8 @@ export async function saveImage(buffer: Buffer, origin: string) {
   });
   return { ...image, url: `${origin}/api/images/${image.id}` };
 }
+
+export const createTryOnAsset = async (file: UploadedImage, origin: string) => saveImage(await ai.tryOnAsset(file), origin);
 
 export async function getImage(id: string) {
   const image = await prisma.image.findUnique({ where: { id } });

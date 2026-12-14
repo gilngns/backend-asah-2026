@@ -1,8 +1,8 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { requireAdmin, requireAuth } from "../../shared/middleware/auth.js";
 import { imageUpload, requireFile } from "../../shared/middleware/upload.js";
 import { createFrameBody, updateFrameBody } from "../frames/frames.schema.js";
-import { saveImage } from "../images/images.service.js";
+import { createTryOnAsset, saveImage } from "../images/images.service.js";
 import { createCustomer, listCustomers } from "./admin-customers.service.js";
 import {
   createAdminFrame,
@@ -27,6 +27,8 @@ import {
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
+
+const origin = (req: Request) => `${req.protocol}://${req.get("host")}`;
 
 adminRouter.get("/summary", async (req, res) => {
   res.json(await getSummary(summaryQuery.parse(req.query)));
@@ -85,5 +87,9 @@ adminRouter.delete("/frames/:id", async (req, res) => {
 });
 
 adminRouter.post("/images", imageUpload, async (req, res) => {
-  res.status(201).json(await saveImage(requireFile(req.file).buffer, `${req.protocol}://${req.get("host")}`));
+  res.status(201).json(await saveImage(requireFile(req.file).buffer, origin(req)));
+});
+
+adminRouter.post("/images/try-on", imageUpload, async (req, res) => {
+  res.status(201).json(await createTryOnAsset(requireFile(req.file), origin(req)));
 });

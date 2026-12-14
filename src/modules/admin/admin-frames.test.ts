@@ -60,6 +60,33 @@ describe("admin katalog", () => {
     expect((await request(ctx.app).get("/api/images/tidak-ada")).status).toBe(404);
   });
 
+  it("buat aset try-on dari foto tampak depan, lalu pasang dan lepas di frame", async () => {
+    const generate = (name: string) =>
+      request(ctx.app).post("/api/admin/images/try-on").set(admin).attach("image", PNG, image(name));
+    expect((await request(ctx.app).post("/api/admin/images/try-on").set(buyer).attach("image", PNG, image())).status).toBe(403);
+
+    const asset = await generate("depan.png");
+    expect(asset.status).toBe(201);
+    expect(asset.body.mimeType).toBe("image/png");
+    const shown = await request(ctx.app).get(new URL(asset.body.url).pathname).set("Origin", "https://lain.id");
+    expect(shown.headers["access-control-allow-origin"]).toBe("*");
+
+    const rejected = await generate("samping.png");
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.error.details.reason).toBe("not_front_view");
+
+    const id = `merapi-uji-${tag}-vto`;
+    expect((await call("post", "/frames", { ...body, id, tryOnAsset: asset.body.url })).body.tryOnAsset).toBe(asset.body.url);
+    expect((await request(ctx.app).get(`/api/frames/${id}`)).body.tryOnAsset).toBe(asset.body.url);
+    expect((await call("patch", `/frames/${id}`, { price: 1 })).body.tryOnAsset).toBe(asset.body.url);
+    expect((await call("patch", `/frames/${id}`, { tryOnAsset: null })).body.tryOnAsset).toBeUndefined();
+
+    ctx.ai.mode = "down";
+    expect((await generate("depan.png")).status).toBe(503);
+    ctx.ai.mode = "ok";
+    await call("delete", `/frames/${id}`);
+  }, 20_000);
+
   it("tambah, ubah sebagian, sembunyikan, hapus", async () => {
     const created = await call("post", "/frames", body);
     expect(created.status).toBe(201);

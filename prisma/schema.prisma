@@ -95,6 +95,7 @@ model Frame {
   style       String
   color       String?
   gallery     Json?
+  tryOnAsset  String?
   stock       Int      @default(10)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())

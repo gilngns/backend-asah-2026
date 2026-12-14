@@ -20,6 +20,7 @@ export function serializeFrame(f: Frame) {
     style: f.style,
     color: f.color ?? undefined,
     gallery: (f.gallery as { label: string; src: string }[] | null) ?? undefined,
+    tryOnAsset: f.tryOnAsset ?? undefined,
     inStock: f.stock > 0,
   };
 }

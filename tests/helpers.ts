@@ -80,6 +80,14 @@ function fakeAiService(state: { mode: "ok" | "down"; lastRecommendBody: unknown 
         return send(200, recommendation((state.lastRecommendBody as { shape: string }).shape));
       }
       if (url.startsWith("/v1/prescriptions/ocr")) return send(200, ocrResponse);
+      if (url === "/v1/try-on/asset") {
+        if (raw.includes("samping.png")) {
+          const details = { reason: "not_front_view" };
+          return send(400, { error: { code: "invalid_image", message: "Frame belum terbaca utuh.", details } });
+        }
+        res.writeHead(200, { "Content-Type": "image/png" });
+        return res.end(PNG);
+      }
       send(404, { error: { code: "not_found", message: "x", details: {} } });
     });
   };

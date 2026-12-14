@@ -54,11 +54,12 @@ const frameFields = z.object({
   style: z.enum(Object.keys(FRAME_STYLES) as [FrameStyle, ...FrameStyle[]], { error: "Pilih gaya frame dari daftar." }),
   color: optionalText,
   gallery: z.array(z.object({ label: text(60), src: imageUrl })).max(8, "Maksimal 8 foto."),
+  tryOnAsset: imageUrl.nullable(),
   stock: integer("Isi stok dengan angka bulat."),
   isActive: z.boolean(),
 });
 
-export const createFrameBody = frameFields.partial({ weight: true, shape: true, color: true }).extend({
+export const createFrameBody = frameFields.partial({ weight: true, shape: true, color: true, tryOnAsset: true }).extend({
   id: z
     .string()
     .max(80)
