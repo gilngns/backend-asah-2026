@@ -150,6 +150,7 @@ Endpoint bertanda 🔒 butuh header `Authorization: Bearer <token>`.
 | GET | `/api/images/:id` | foto hasil unggahan admin |
 | GET | `/api/lenses` | jenis lensa (`price` = tambahan saat checkout, `startingPrice` = harga di halaman /lensa) |
 | POST | `/api/face-match` | multipart `image`, `?explain=true` → bentuk wajah + gaya + frame katalog |
+| POST | `/api/chat` | chatbot toko: `{question, productId?}` → `{answer, mode, sources, products}` |
 | POST | `/api/face-match/recommend` | `{shape: "Bulat"}` saat pembeli memilih bentuk sendiri |
 | POST | `/api/prescriptions/ocr` | multipart `image` → nilai resep siap isi form |
 | GET | `/api/cart` 🔒 | isi keranjang: `{items, count, totalPrice}` |
@@ -347,6 +348,19 @@ PD boleh dikirim sebagai `{ "total": 62 }`. Bila resep diisi dari foto, kirim `"
 Server memvalidasi resep dengan aturan yang sama seperti layanan AI (kelipatan 0,25, aksis wajib bila ada silinder, PD 45-80 mm) serta menghitung diameter lensa dan total harga. Stok frame baru dikurangi saat pesanan dibayar. Pesanan dari OCR yang masih punya peringatan masuk `PRESCRIPTION_REVIEW` setelah dibayar agar dicek optik dulu.
 
 Status: `PENDING_PAYMENT` → (`PRESCRIPTION_REVIEW`) → `PROCESSING` → `SHIPPED` → `COMPLETED` (atau `CANCELLED`).
+
+### Chatbot toko
+
+Bisa dipakai tanpa login, maksimal 20 pertanyaan per menit untuk tiap pengunjung.
+
+```json
+POST /api/chat
+{ "question": "Ada frame titanium di bawah 700 ribu?" }
+```
+
+Backend menyertakan katalog aktif, stok, lensa, dan ongkir saat itu ke layanan AI. Tampilkan `answer` sebagai balasan, lalu `products` (bentuknya sama dengan item `/api/frames`) sebagai kartu produk di bawahnya. `mode` bernilai `clarification` bila informasinya tidak ada atau pembeli hanya menyapa.
+
+Untuk pertanyaan lanjutan seperti "bahannya apa?", kirim `productId` dari produk yang sedang dibahas. Riwayat percakapan tidak disimpan di server.
 
 ### Pembayaran QRIS (simulasi)
 

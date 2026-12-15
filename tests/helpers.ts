@@ -62,7 +62,7 @@ const ocrResponse = {
   latency_ms: 500,
 };
 
-function fakeAiService(state: { mode: "ok" | "down"; lastRecommendBody: unknown }) {
+function fakeAiService(state: { mode: "ok" | "down"; lastRecommendBody: unknown; lastChatBody: unknown }) {
   return (req: IncomingMessage, res: ServerResponse) => {
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -80,6 +80,17 @@ function fakeAiService(state: { mode: "ok" | "down"; lastRecommendBody: unknown 
         return send(200, recommendation((state.lastRecommendBody as { shape: string }).shape));
       }
       if (url.startsWith("/v1/prescriptions/ocr")) return send(200, ocrResponse);
+      if (url === "/v1/chat") {
+        state.lastChatBody = JSON.parse(raw);
+        return send(200, {
+          answer: "Arjuna tersedia, Kak.",
+          mode: "groq",
+          sources: [
+            { id: "product:arjuna-classic-black", title: "Arjuna Classic Black", kind: "product", product_id: "arjuna-classic-black" },
+            { id: "guide:pengiriman", title: "Pengiriman", kind: "guide", product_id: null },
+          ],
+        });
+      }
       if (url === "/v1/try-on/asset") {
         if (raw.includes("samping.png")) {
           const details = { reason: "not_front_view" };
@@ -94,7 +105,7 @@ function fakeAiService(state: { mode: "ok" | "down"; lastRecommendBody: unknown 
 }
 
 export function useTestApp() {
-  const state = { mode: "ok" as "ok" | "down", lastRecommendBody: null as unknown };
+  const state = { mode: "ok" as "ok" | "down", lastRecommendBody: null as unknown, lastChatBody: null as unknown };
   const server = createServer(fakeAiService(state));
   const ctx = {
     app: undefined as unknown as Express,

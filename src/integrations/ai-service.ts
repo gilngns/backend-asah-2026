@@ -46,6 +46,40 @@ export type PrescriptionResult = {
   latency_ms: number | null;
 };
 
+export type ChatRequest = {
+  question: string;
+  product_id: string | null;
+  products: {
+    id: string;
+    name: string;
+    style: string;
+    price: number;
+    material: string;
+    category: string;
+    description: string;
+    color: string | null;
+    size: string;
+    weight: string | null;
+    face_shapes: string[];
+    in_stock: boolean;
+  }[];
+  lenses: {
+    id: string;
+    name: string;
+    description: string;
+    suitable: string | null;
+    price: number;
+    starting_price: number | null;
+  }[];
+  shipping_cost: number;
+};
+
+export type ChatResult = {
+  answer: string;
+  sources: { id: string; title: string; kind: "guide" | "product" | "lens"; product_id: string | null }[];
+  mode: "groq" | "knowledge" | "clarification";
+};
+
 export type UploadedImage = { buffer: Buffer; mimetype: string; originalname: string };
 
 async function send(path: string, init: RequestInit): Promise<Response> {
@@ -97,6 +131,13 @@ export const ai = {
 
   prescriptionOcr: (file: UploadedImage, engine = config.aiOcrEngine) =>
     call<PrescriptionResult>(`/v1/prescriptions/ocr?engine=${engine}`, { method: "POST", body: imageForm(file) }),
+
+  chat: (body: ChatRequest) =>
+    call<ChatResult>("/v1/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
 
   tryOnAsset: async (file: UploadedImage) => {
     const res = await send("/v1/try-on/asset", { method: "POST", body: imageForm(file) });

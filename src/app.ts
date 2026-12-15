@@ -5,6 +5,7 @@ import { config } from "./config.js";
 import { errorHandler, notFoundHandler } from "./shared/middleware/error.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { chatRouter } from "./modules/chat/chat.routes.js";
 import { faceMatchRouter } from "./modules/face-match/face-match.routes.js";
 import { framesRouter } from "./modules/frames/frames.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
@@ -35,6 +36,7 @@ export function createApp() {
   app.use("/api/reviews", reviewsRouter);
   app.use("/api/face-match", faceMatchRouter);
   app.use("/api/prescriptions", prescriptionsRouter);
+  app.use("/api/chat", chatRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
